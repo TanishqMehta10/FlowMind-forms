@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "default": "flowmindai-91fdb"
+  },
+  "targets": {
+    "flowmindai-91fdb": {
+      "hosting": {
+        "flowmind-forms": [
+          "flowmind-forms"
+        ]
+      }
+    }
+  }
+}

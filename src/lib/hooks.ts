@@ -94,13 +94,54 @@ export function useForms() {
       if (current.length === 0) setLoading(true);
       return current;
     });
+
     const localForms = getAllUserFormsFromLocalStorage();
 
     try {
-      const rows = await apiGetForms();
-      if (Array.isArray(rows) && rows.length > 0) {
+      // 1. Fetch all forms directly from Supabase Cloud DB
+      const { data: rows, error: formsErr } = await supabase
+        .from('forms')
+        .select('*')
+        .order('updated_at', { ascending: false });
+
+      if (rows && rows.length > 0) {
+        const formIds = rows.map((r) => r.id);
+        const { data: fieldRows } = await supabase
+          .from('form_fields')
+          .select('*')
+          .in('form_id', formIds)
+          .order('position', { ascending: true });
+
         const formDocs: FormDoc[] = [];
         for (const row of rows as FormRow[]) {
+          const fieldsForForm = (fieldRows || [])
+            .filter((fr: any) => fr.form_id === row.id)
+            .map((fr: any) => rowToField(fr as FieldRow));
+
+          formDocs.push(rowToFormDoc(row, fieldsForForm, row.submissions ?? 0));
+        }
+
+        // Combine with local forms if any missing
+        const combined = [...formDocs];
+        for (const lf of localForms) {
+          if (!combined.some((f) => f.id === lf.id)) {
+            combined.push(lf);
+          }
+        }
+
+        setForms(combined);
+        setLoading(false);
+        return;
+      }
+    } catch (err) {
+      console.warn('Supabase fetch forms error:', err);
+    }
+
+    try {
+      const apiRows = await apiGetForms();
+      if (Array.isArray(apiRows) && apiRows.length > 0) {
+        const formDocs: FormDoc[] = [];
+        for (const row of apiRows as FormRow[]) {
           formDocs.push(rowToFormDoc(row, [], row.submissions ?? 0));
         }
         const combined = [...formDocs];
@@ -113,26 +154,8 @@ export function useForms() {
         setLoading(false);
         return;
       }
-    } catch {
-      try {
-        const { data: rows } = await supabase.from('forms').select('*').order('updated_at', { ascending: false });
-        if (rows && rows.length > 0) {
-          const formDocs: FormDoc[] = [];
-          for (const row of rows as FormRow[]) {
-            formDocs.push(rowToFormDoc(row, [], row.submissions ?? 0));
-          }
-          const combined = [...formDocs];
-          for (const lf of localForms) {
-            if (!combined.some((f) => f.id === lf.id)) {
-              combined.push(lf);
-            }
-          }
-          setForms(combined);
-          setLoading(false);
-          return;
-        }
-      } catch {}
-    }
+    } catch {}
+
     setForms(localForms);
     setLoading(false);
   }, []);
@@ -145,7 +168,19 @@ export function useForms() {
   }, [fetchForms]);
 
   const createForm = async (partial?: Partial<FormRow>): Promise<string | null> => {
+    const rawSession = typeof window !== 'undefined' ? localStorage.getItem('supabase.auth.token') : null;
+    let userId = 'user_default';
+    if (rawSession) {
+      try {
+        const parsed = JSON.parse(rawSession);
+        if (parsed?.user?.id) userId = parsed.user.id;
+      } catch {}
+    }
+
+    const newId = crypto.randomUUID();
     const payload = {
+      id: newId,
+      user_id: userId,
       title: partial?.title ?? 'Untitled Form',
       description: partial?.description ?? '',
       status: partial?.status ?? 'draft',
@@ -153,91 +188,83 @@ export function useForms() {
       color: partial?.color ?? 'royal',
       category: partial?.category ?? 'General',
       share_slug: `form-${Math.random().toString(36).slice(2, 8)}`,
+      updated_at: new Date().toISOString(),
     };
+
     try {
-      const res = await apiCreateForm(payload);
-      await fetchForms();
-      return res.id;
-    } catch {
-      try {
-        const newId = crypto.randomUUID();
-        const { data } = await supabase.from('forms').insert({ id: newId, ...payload }).select().maybeSingle();
-        await fetchForms();
-        return data?.id || newId;
-      } catch {
-        return null;
-      }
+      await supabase.from('forms').upsert(payload);
+    } catch (err) {
+      console.warn('Supabase form insert warning:', err);
     }
+
+    try {
+      await apiCreateForm(payload);
+    } catch {}
+
+    await fetchForms();
+    return newId;
   };
 
   const updateForm = async (id: string, patch: Partial<FormRow>) => {
     try {
+      await supabase.from('forms').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id);
+    } catch {}
+    try {
       await apiUpdateForm(id, patch);
-      await fetchForms();
-      return true;
-    } catch {
-      try {
-        await supabase.from('forms').update(patch).eq('id', id);
-        await fetchForms();
-        return true;
-      } catch {
-        return false;
-      }
-    }
+    } catch {}
+    await fetchForms();
+    return true;
   };
 
   const deleteForm = async (id: string) => {
     try {
+      await supabase.from('form_fields').delete().eq('form_id', id);
+      await supabase.from('forms').delete().eq('id', id);
+    } catch {}
+    try {
       await apiDeleteForm(id);
-      await fetchForms();
-      return true;
-    } catch {
-      try {
-        await supabase.from('form_fields').delete().eq('form_id', id);
-        await supabase.from('forms').delete().eq('id', id);
-        await fetchForms();
-        return true;
-      } catch {
-        return false;
-      }
-    }
+    } catch {}
+    await fetchForms();
+    return true;
   };
 
   const duplicateForm = async (f: FormDoc): Promise<string | null> => {
+    const newId = crypto.randomUUID();
+    const payload = {
+      id: newId,
+      title: `${f.title} (Copy)`,
+      description: f.description,
+      status: 'draft',
+      emoji: f.emoji,
+      color: f.color,
+      category: f.category,
+      share_slug: `form-${Math.random().toString(36).slice(2, 8)}`,
+      updated_at: new Date().toISOString(),
+    };
+
     try {
-      const res = await apiDuplicateForm({
-        title: `${f.title} (Copy)`,
-        description: f.description,
-        status: 'draft',
-        emoji: f.emoji,
-        color: f.color,
-        category: f.category,
-        share_slug: `form-${Math.random().toString(36).slice(2, 8)}`,
-      });
+      await supabase.from('forms').upsert(payload);
       if (f.fields.length > 0) {
-        await apiSaveFormFields(res.id, f.fields);
+        const mapped = f.fields.map((field, i) => ({
+          id: crypto.randomUUID(),
+          form_id: newId,
+          type: field.type,
+          label: field.label,
+          placeholder: field.placeholder ?? '',
+          description: field.description ?? '',
+          required: !!field.required,
+          options: field.options ?? [],
+          width: field.width ?? 'full',
+          position: i,
+        }));
+        await supabase.from('form_fields').insert(mapped);
       }
-      await fetchForms();
-      return res.id;
-    } catch {
-      try {
-        const newId = crypto.randomUUID();
-        await supabase.from('forms').insert({
-          id: newId,
-          title: `${f.title} (Copy)`,
-          description: f.description,
-          status: 'draft',
-          emoji: f.emoji,
-          color: f.color,
-          category: f.category,
-          share_slug: `form-${Math.random().toString(36).slice(2, 8)}`,
-        });
-        await fetchForms();
-        return newId;
-      } catch {
-        return null;
-      }
+    } catch (err) {
+      console.warn('Duplicate form error:', err);
     }
+
+    await fetchForms();
+    return newId;
   };
 
   return { forms, loading, createForm, updateForm, deleteForm, duplicateForm, refresh: fetchForms };
@@ -257,14 +284,37 @@ export function useForm(formId: string | null) {
       return;
     }
     setLoading(true);
+
+    try {
+      const { data: formRow } = await supabase.from('forms').select('*').eq('id', formId).maybeSingle();
+      if (formRow) {
+        const { data: fieldRows } = await supabase
+          .from('form_fields')
+          .select('*')
+          .eq('form_id', formRow.id)
+          .order('position', { ascending: true });
+
+        setForm(formRow as FormRow);
+        setFields((fieldRows as FieldRow[])?.map(rowToField) ?? []);
+        setLoading(false);
+        return;
+      }
+    } catch (sbErr) {
+      console.warn('Supabase fetch form warning:', sbErr);
+    }
+
     try {
       const res = await apiGetForm(formId);
-      setForm(res.form);
-      setFields((res.fields as FieldRow[])?.map(rowToField) ?? []);
-    } catch {
-      setForm(null);
-      setFields([]);
-    }
+      if (res && res.form) {
+        setForm(res.form);
+        setFields((res.fields as FieldRow[])?.map(rowToField) ?? []);
+        setLoading(false);
+        return;
+      }
+    } catch {}
+
+    setForm(null);
+    setFields([]);
     setLoading(false);
   }, [formId]);
 

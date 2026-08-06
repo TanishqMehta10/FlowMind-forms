@@ -130,53 +130,101 @@ export function FormWorkspace({
 
   const ensureFormId = async (): Promise<string | null> => {
     if (activeFormId) return activeFormId;
+
+    const rawSession = typeof window !== 'undefined' ? localStorage.getItem('supabase.auth.token') : null;
+    let userId = 'user_default';
+    if (rawSession) {
+      try {
+        const parsed = JSON.parse(rawSession);
+        if (parsed?.user?.id) userId = parsed.user.id;
+      } catch {}
+    }
+
+    const generatedId = crypto.randomUUID();
+    const slug = `form-${Math.random().toString(36).slice(2, 8)}`;
+    const formRecord = {
+      id: generatedId,
+      user_id: userId,
+      title: title || 'Untitled Form',
+      description: description || '',
+      status: status || 'draft',
+      emoji: emoji || '📝',
+      color: color || 'royal',
+      category: 'General',
+      share_slug: slug,
+      updated_at: new Date().toISOString(),
+    };
+
     try {
-      const data = await apiCreateForm({ title, description, status: 'draft', emoji, color, category: 'General', share_slug: `form-${Math.random().toString(36).slice(2, 8)}` });
-      if (data?.id) {
-        setActiveFormId(data.id);
-        return data.id;
-      }
-    } catch (error: any) {
-      console.warn('API create form error, trying Supabase/UUID fallback:', error);
+      await supabase.from('forms').upsert(formRecord);
+      setActiveFormId(generatedId);
+      return generatedId;
+    } catch (err: any) {
+      console.warn('Supabase form create warning:', err);
     }
 
     try {
-      const generatedId = crypto.randomUUID();
-      const slug = `form-${Math.random().toString(36).slice(2, 8)}`;
-      const { data: sbData } = await supabase.from('forms').insert({
-        id: generatedId, title, description, status: 'draft', emoji, color, category: 'General', share_slug: slug,
-      }).select().maybeSingle();
-
-      const finalId = sbData?.id || generatedId;
+      const res = await apiCreateForm(formRecord);
+      const finalId = res?.id || generatedId;
       setActiveFormId(finalId);
       return finalId;
-    } catch (err: any) {
-      console.error('Failed to create form in Supabase:', err);
-      toast({ kind: 'error', title: 'Could not create form', desc: err?.message });
-      return null;
+    } catch {
+      setActiveFormId(generatedId);
+      return generatedId;
     }
   };
 
   const writeFields = async (fid: string, currentFields: FormField[], newStatus?: string) => {
-    const patch: Record<string, unknown> = { title, description };
-    if (newStatus) patch.status = newStatus;
+    const rawSession = typeof window !== 'undefined' ? localStorage.getItem('supabase.auth.token') : null;
+    let userId = 'user_default';
+    if (rawSession) {
+      try {
+        const parsed = JSON.parse(rawSession);
+        if (parsed?.user?.id) userId = parsed.user.id;
+      } catch {}
+    }
+
+    const formPatch = {
+      id: fid,
+      user_id: userId,
+      title: title || 'Untitled Form',
+      description: description || '',
+      status: newStatus || status || 'draft',
+      emoji: emoji || '📝',
+      color: color || 'royal',
+      category: 'General',
+      updated_at: new Date().toISOString(),
+    };
+
+    // 1. Direct Supabase Cloud DB Upsert
+    try {
+      await supabase.from('forms').upsert(formPatch);
+    } catch (sbErr) {
+      console.warn('Supabase form upsert warning:', sbErr);
+    }
+
+    // 2. Direct Supabase Cloud DB Fields Insert
+    const mapped = currentFields.map((f, i) => ({
+      id: f.id || crypto.randomUUID(),
+      form_id: fid,
+      type: f.type,
+      label: f.label,
+      placeholder: f.placeholder ?? '',
+      description: f.description ?? '',
+      required: !!f.required,
+      options: f.options ?? [],
+      width: f.width ?? 'full',
+      position: i,
+    }));
 
     try {
-      await apiUpdateForm(fid, patch);
-    } catch (err) {
-      console.warn('API update form failed, using Supabase fallback:', err);
-      try {
-        await supabase.from('forms').update(patch).eq('id', fid);
-      } catch (sbErr) {
-        console.error('Supabase update form error:', sbErr);
+      await supabase.from('form_fields').delete().eq('form_id', fid);
+      if (mapped.length > 0) {
+        await supabase.from('form_fields').insert(mapped);
       }
+    } catch (sbErr) {
+      console.warn('Supabase form_fields insert warning:', sbErr);
     }
-    
-    const mapped = currentFields.map((f, i) => ({
-       id: f.id || crypto.randomUUID(), type: f.type, label: f.label,
-       placeholder: f.placeholder ?? '', description: f.description ?? '',
-       required: !!f.required, options: f.options ?? [], width: f.width ?? 'full', position: i,
-    }));
 
     saveFormToLocalStorage({
       id: fid,
@@ -189,19 +237,9 @@ export function FormWorkspace({
     });
 
     try {
+      await apiUpdateForm(fid, { title, description, status: newStatus || status });
       await apiSaveFormFields(fid, mapped);
-    } catch (err) {
-      console.warn('API save fields failed, using Supabase fallback:', err);
-      try {
-        const supabaseMapped = mapped.map((f) => ({ ...f, form_id: fid }));
-        await supabase.from('form_fields').delete().eq('form_id', fid);
-        if (supabaseMapped.length > 0) {
-          await supabase.from('form_fields').insert(supabaseMapped);
-        }
-      } catch (sbErr) {
-        console.error('Supabase save fields error:', sbErr);
-      }
-    }
+    } catch {}
   };
 
   const saveSchema = async () => {

@@ -39,4 +39,58 @@ const aiSteps = [
 
 export const aiGenerateSteps = aiSteps;
 
-// End of file
+export function saveFormToLocalStorage(form: {
+  id: string;
+  title: string;
+  description?: string;
+  fields?: FormField[];
+  share_slug?: string;
+  emoji?: string;
+  color?: string;
+  status?: string;
+  passwordProtected?: boolean;
+}) {
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = localStorage.getItem('flowmind_forms_store');
+    const store = raw ? JSON.parse(raw) : {};
+    const existing = store[form.id] || {};
+    const updated = { ...existing, ...form };
+    store[form.id] = updated;
+    if (form.share_slug) {
+      store[form.share_slug] = updated;
+    }
+    localStorage.setItem('flowmind_forms_store', JSON.stringify(store));
+  } catch (err) {
+    console.warn('LocalStorage form save error:', err);
+  }
+}
+
+export function getFormFromLocalStorage(formIdOrSlug: string): FormDoc | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem('flowmind_forms_store');
+    if (!raw) return null;
+    const store = JSON.parse(raw);
+    const item = store[formIdOrSlug] || store[formIdOrSlug.replace('form-', '')];
+    if (item) {
+      return {
+        id: item.id || formIdOrSlug,
+        title: item.title || 'Public Form',
+        description: item.description || '',
+        status: item.status || 'published',
+        fields: item.fields || [],
+        submissions: item.submissions || 0,
+        conversion: item.conversion || 0,
+        updatedAt: item.updatedAt || 'Recently',
+        category: item.category || 'General',
+        emoji: item.emoji || '📝',
+        color: item.color || 'royal',
+        passwordProtected: !!item.passwordProtected,
+      };
+    }
+  } catch (err) {
+    console.warn('LocalStorage form get error:', err);
+  }
+  return null;
+}

@@ -4,7 +4,7 @@ import {
   PenLine, ArrowLeft, RefreshCw,
 } from 'lucide-react';
 import type { FormDoc, FormField } from '@/types';
-import { forms as initialForms } from '@/lib/data';
+import { forms as initialForms, getFormFromLocalStorage, saveFormToLocalStorage } from '@/lib/data';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/components/Toast';
 import { LanguageSelector } from '@/components/LanguageSelector';
@@ -54,8 +54,42 @@ export function PublicForm({
 
   useEffect(() => {
     let mounted = true;
+
+    // Safety timeout: Guarantee loading state completes within 2 seconds
+    const safetyTimer = setTimeout(() => {
+      if (mounted) {
+        const localForm = getFormFromLocalStorage(formId);
+        if (localForm) {
+          setForm(localForm);
+          setFields(localForm.fields || []);
+          if (localForm.passwordProtected) setPasswordGate(true);
+          if (localForm.status === 'archived') setExpired(true);
+        } else {
+          // Default fallback demo form
+          const fallbackDoc = initialForms[0];
+          setForm(fallbackDoc);
+          setFields(fallbackDoc?.fields || []);
+        }
+        setLoading(false);
+      }
+    }, 2000);
+
     (async () => {
-      // 0. Try fetching from FastAPI backend
+      // 0. Instant LocalStorage check (0ms)
+      const localForm = getFormFromLocalStorage(formId);
+      if (localForm && localForm.fields && localForm.fields.length > 0) {
+        if (mounted) {
+          setForm(localForm);
+          setFields(localForm.fields);
+          if (localForm.passwordProtected) setPasswordGate(true);
+          if (localForm.status === 'archived') setExpired(true);
+          setLoading(false);
+          clearTimeout(safetyTimer);
+          return;
+        }
+      }
+
+      // 1. Try fetching from FastAPI backend
       try {
         const apiRes = await apiGetForm(formId);
         if (apiRes && apiRes.form) {
@@ -87,9 +121,11 @@ export function PublicForm({
             };
             setForm(doc);
             setFields(doc.fields);
+            saveFormToLocalStorage(doc);
             if (doc.passwordProtected) setPasswordGate(true);
             if (doc.status === 'archived') setExpired(true);
             setLoading(false);
+            clearTimeout(safetyTimer);
             return;
           }
         }
@@ -97,55 +133,61 @@ export function PublicForm({
         console.warn('FastAPI public form fetch warning:', err);
       }
 
-      // 1. Try fetching from Supabase
-      const { data: formRow } = await supabase
-        .from('forms')
-        .select('*')
-        .or(`id.eq.${formId},share_slug.eq.${formId}`)
-        .maybeSingle();
-
-      if (formRow) {
-        const { data: fieldRows } = await supabase
-          .from('form_fields')
+      // 2. Try fetching from Supabase
+      try {
+        const { data: formRow } = await supabase
+          .from('forms')
           .select('*')
-          .eq('form_id', formRow.id)
-          .order('position', { ascending: true });
+          .or(`id.eq.${formId},share_slug.eq.${formId}`)
+          .maybeSingle();
 
-        if (mounted) {
-          const doc: FormDoc = {
-            id: formRow.id,
-            title: formRow.title,
-            description: formRow.description || '',
-            status: formRow.status || 'published',
-            fields: (fieldRows || []).map((r: any) => ({
-              id: r.id,
-              type: r.type,
-              label: r.label,
-              placeholder: r.placeholder,
-              description: r.description,
-              required: r.required,
-              options: r.options,
-              width: r.width || 'full',
-            })),
-            submissions: formRow.submissions || 0,
-            conversion: formRow.conversion || 0,
-            updatedAt: formRow.updated_at || 'Recently',
-            category: formRow.category || 'General',
-            emoji: formRow.emoji || '📝',
-            color: formRow.color || 'royal',
-            passwordProtected: formRow.password_protect || false,
-            expirationDate: formRow.expiration ? '2026-12-31' : undefined,
-          };
-          setForm(doc);
-          setFields(doc.fields);
-          if (doc.passwordProtected) setPasswordGate(true);
-          if (doc.status === 'archived') setExpired(true);
-          setLoading(false);
+        if (formRow) {
+          const { data: fieldRows } = await supabase
+            .from('form_fields')
+            .select('*')
+            .eq('form_id', formRow.id)
+            .order('position', { ascending: true });
+
+          if (mounted) {
+            const doc: FormDoc = {
+              id: formRow.id,
+              title: formRow.title,
+              description: formRow.description || '',
+              status: formRow.status || 'published',
+              fields: (fieldRows || []).map((r: any) => ({
+                id: r.id,
+                type: r.type,
+                label: r.label,
+                placeholder: r.placeholder,
+                description: r.description,
+                required: r.required,
+                options: r.options,
+                width: r.width || 'full',
+              })),
+              submissions: formRow.submissions || 0,
+              conversion: formRow.conversion || 0,
+              updatedAt: formRow.updated_at || 'Recently',
+              category: formRow.category || 'General',
+              emoji: formRow.emoji || '📝',
+              color: formRow.color || 'royal',
+              passwordProtected: formRow.password_protect || false,
+              expirationDate: formRow.expiration ? '2026-12-31' : undefined,
+            };
+            setForm(doc);
+            setFields(doc.fields);
+            saveFormToLocalStorage(doc);
+            if (doc.passwordProtected) setPasswordGate(true);
+            if (doc.status === 'archived') setExpired(true);
+            setLoading(false);
+            clearTimeout(safetyTimer);
+            return;
+          }
         }
-        return;
+      } catch (sbErr) {
+        console.warn('Supabase public form fetch warning:', sbErr);
       }
 
-      // 2. Fallback to demo forms if not found in database
+      // 3. Fallback to demo forms if not found in database
       const found = initialForms.find((f) => f.id === formId || f.id.replace('f-', '') === formId);
       if (mounted) {
         if (found) {
@@ -153,16 +195,19 @@ export function PublicForm({
           setFields(found.fields);
           if (found.status === 'archived') setExpired(true);
         } else {
-          // Default fallback demo form
           const fallbackDoc = initialForms[0];
           setForm(fallbackDoc);
-          setFields(fallbackDoc.fields);
+          setFields(fallbackDoc?.fields || []);
         }
         setLoading(false);
+        clearTimeout(safetyTimer);
       }
     })();
 
-    return () => { mounted = false; };
+    return () => {
+      mounted = false;
+      clearTimeout(safetyTimer);
+    };
   }, [formId]);
 
   const handleChange = (fieldId: string, val: any) => {

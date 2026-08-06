@@ -13,6 +13,8 @@ import { PublishTab } from '@/pages/Publish';
 import { LanguageSelector } from '@/components/LanguageSelector';
 import type { LanguageOption } from '@/lib/i18n';
 
+import { saveFormToLocalStorage } from '@/lib/data';
+
 type TabId = 'schema' | 'workflow' | 'publish';
 
 export function FormWorkspace({
@@ -175,6 +177,16 @@ export function FormWorkspace({
        placeholder: f.placeholder ?? '', description: f.description ?? '',
        required: !!f.required, options: f.options ?? [], width: f.width ?? 'full', position: i,
     }));
+
+    saveFormToLocalStorage({
+      id: fid,
+      title,
+      description,
+      fields: currentFields,
+      status: newStatus || status,
+      emoji,
+      color,
+    });
 
     try {
       await apiSaveFormFields(fid, mapped);

@@ -10,92 +10,149 @@ function buildClientSideAIForm(prompt: string): {
   emoji: string;
   color: string;
 } {
-  const p = prompt.toLowerCase();
+  const p = prompt.trim();
+  const pLower = p.toLowerCase();
   
-  if (p.includes('student') || p.includes('course') || p.includes('registration') || p.includes('event') || p.includes('college')) {
-    return {
-      title: 'Registration & Sign-Up Form',
-      description: `Registration form constructed for: "${prompt}"`,
-      category: 'Education',
-      emoji: '🎓',
-      color: 'royal',
-      fields: [
-        { id: 'f1', type: 'short-text', label: 'Full Name', placeholder: 'Enter your full name', required: true, width: 'half' },
-        { id: 'f2', type: 'email', label: 'Email Address', placeholder: 'student@university.edu', required: true, width: 'half' },
-        { id: 'f3', type: 'short-text', label: 'Phone Number', placeholder: '+1 (555) 000-0000', required: false, width: 'half' },
-        { id: 'f4', type: 'dropdown', label: 'Department / Major', placeholder: 'Select your major', required: true, width: 'half', options: ['Computer Science', 'Business Administration', 'Engineering', 'Design & Media', 'Other'] },
-        { id: 'f5', type: 'date', label: 'Preferred Date', placeholder: 'Select date', required: true, width: 'half' },
-        { id: 'f6', type: 'long-text', label: 'Additional Comments or Notes', placeholder: 'Any special requests or background info…', required: false, width: 'full' },
-      ],
-    };
+  // 1. Dynamic Title Extraction
+  let title = 'Custom AI Form';
+  if (pLower.includes('course enrollment') || pLower.includes('course registration')) {
+    title = 'Course Enrollment Form';
+  } else if (pLower.includes('student registration')) {
+    title = 'Student Registration Form';
+  } else if (pLower.includes('feedback')) {
+    title = 'Customer Feedback Survey';
+  } else {
+    const titleMatch = p.match(/(?:create|generate|build|make)?\s*(?:a|an)?\s*([A-Za-z0-9\s\-]{3,35}?)\s*(?:form|survey|application|portal|registration)/i);
+    if (titleMatch && titleMatch[1] && titleMatch[1].trim().length > 2) {
+      title = `${titleMatch[1].trim().replace(/\b\w/g, c => c.toUpperCase())} Form`;
+    } else {
+      const words = p.split(/\s+/).slice(0, 4);
+      title = words.map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ') + ' Form';
+    }
   }
 
-  if (p.includes('feedback') || p.includes('survey') || p.includes('rating') || p.includes('review') || p.includes('satisfaction')) {
-    return {
-      title: 'Customer Feedback & Satisfaction Survey',
-      description: `Feedback survey generated for: "${prompt}"`,
-      category: 'Survey',
-      emoji: '⭐',
-      color: 'coral',
-      fields: [
-        { id: 'f1', type: 'short-text', label: 'Your Name', placeholder: 'Enter your name (optional)', required: false, width: 'half' },
-        { id: 'f2', type: 'email', label: 'Email Address', placeholder: 'you@example.com', required: false, width: 'half' },
-        { id: 'f3', type: 'rating', label: 'Overall Experience Rating', placeholder: 'Rate from 1 to 5 stars', required: true, width: 'full' },
-        { id: 'f4', type: 'radio', label: 'Would you recommend us to a colleague?', placeholder: '', required: true, width: 'full', options: ['Definitely', 'Likely', 'Not Sure', 'Unlikely'] },
-        { id: 'f5', type: 'long-text', label: 'Detailed Suggestions for Improvement', placeholder: 'Tell us what we can do better…', required: false, width: 'full' },
-      ],
-    };
+  const fields: FormField[] = [];
+  const seenLabels = new Set<string>();
+
+  const addField = (f: FormField) => {
+    const key = f.label.toLowerCase().trim();
+    if (!seenLabels.has(key)) {
+      seenLabels.add(key);
+      fields.push(f);
+    }
+  };
+
+  // 2. Parse Specific Named Fields & Context Options from User Prompt
+
+  // Student Name / Full Name
+  if (/\b(student name|full name|applicant name|candidate name|name)\b/i.test(p)) {
+    const label = pLower.includes('student name') ? 'Student Name' : 'Full Name';
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'short-text', label, placeholder: 'Enter name', required: true, width: 'half' });
   }
 
-  if (p.includes('job') || p.includes('career') || p.includes('application') || p.includes('hire') || p.includes('resume')) {
-    return {
-      title: 'Job & Candidate Application Form',
-      description: `Career application portal form generated for: "${prompt}"`,
-      category: 'HR',
-      emoji: '💼',
-      color: 'emerald',
-      fields: [
-        { id: 'f1', type: 'short-text', label: 'Applicant Full Name', placeholder: 'Jane Doe', required: true, width: 'half' },
-        { id: 'f2', type: 'email', label: 'Email Address', placeholder: 'applicant@gmail.com', required: true, width: 'half' },
-        { id: 'f3', type: 'short-text', label: 'Phone Number', placeholder: '+1 (555) 123-4567', required: true, width: 'half' },
-        { id: 'f4', type: 'dropdown', label: 'Position Applied For', placeholder: 'Select role', required: true, width: 'half', options: ['Senior Software Engineer', 'Product Designer', 'Marketing Lead', 'Operations Manager'] },
-        { id: 'f5', type: 'short-text', label: 'Portfolio / LinkedIn URL', placeholder: 'https://linkedin.com/in/username', required: false, width: 'full' },
-        { id: 'f6', type: 'long-text', label: 'Cover Letter / Bio Summary', placeholder: 'Briefly introduce yourself and relevant experience…', required: true, width: 'full' },
-      ],
-    };
+  // Roll No / ID Number
+  if (/\b(roll no|roll number|student id|id number|registration no)\b/i.test(p)) {
+    const label = pLower.includes('roll no') ? 'Roll No' : 'Student ID';
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'short-text', label, placeholder: 'e.g. 2026-CS-042', required: true, width: 'half' });
   }
 
-  if (p.includes('contact') || p.includes('inquiry') || p.includes('help') || p.includes('support')) {
-    return {
-      title: 'Contact & Support Inquiry Form',
-      description: `Inquiry form generated for: "${prompt}"`,
-      category: 'Support',
-      emoji: '📩',
-      color: 'royal',
-      fields: [
-        { id: 'f1', type: 'short-text', label: 'Your Name', placeholder: 'Alex Smith', required: true, width: 'half' },
-        { id: 'f2', type: 'email', label: 'Email Address', placeholder: 'alex@company.com', required: true, width: 'half' },
-        { id: 'f3', type: 'short-text', label: 'Subject', placeholder: 'How can we help?', required: true, width: 'full' },
-        { id: 'f4', type: 'long-text', label: 'Message', placeholder: 'Please describe your request in detail…', required: true, width: 'full' },
-      ],
-    };
+  // Division A, B, C or Division options
+  if (/\b(division|div)\b/i.test(p)) {
+    let options = ['Division A', 'Division B', 'Division C'];
+    const divMatch = p.match(/division\s*([a-z\s,/\-]+)/i);
+    if (divMatch && divMatch[1]) {
+      const parts = divMatch[1].split(/[,/\s]+/).map(s => s.trim().toUpperCase()).filter(s => s.length === 1 || s.startsWith('DIV'));
+      if (parts.length > 1) {
+        options = parts.map(o => o.length === 1 ? `Division ${o}` : o);
+      }
+    }
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'radio', label: 'Division', placeholder: '', required: true, width: 'half', options });
   }
 
-  const words = prompt.trim().split(/\s+/);
-  const mainTopic = words.length > 0 ? words.slice(0, 4).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : 'Custom Form';
+  // Course Options (e.g. "Research Methodology or Edge Computing")
+  if (/\b(course|subject|module|track|discipline)\b/i.test(p)) {
+    let courseOptions = ['Research Methodology', 'Edge Computing'];
+    const courseMatch = p.match(/(?:course|subject)\s*(?:option|options|selection|choice|like)?\s*([A-Za-z0-9\s,/\-:]+?)(?:\s+also|\s+include|\s+fields|\.|$)/i);
+    if (courseMatch && courseMatch[1]) {
+      const parts = courseMatch[1].split(/\s+or\s+|\s*,\s*|\s*\/\s*/i).map(s => s.trim()).filter(s => s.length > 2 && !/also|include|fields|like|student|roll|division/i.test(s));
+      if (parts.length > 1) {
+        courseOptions = parts.map(c => c.replace(/\b\w/g, x => x.toUpperCase()));
+      }
+    }
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'radio', label: 'Course Option', placeholder: '', required: true, width: 'half', options: courseOptions });
+  }
+
+  // Department / Major
+  if (/\b(department|branch|major)\b/i.test(p) && !seenLabels.has('course option')) {
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'dropdown', label: 'Department', placeholder: 'Select department', required: true, width: 'half', options: ['Computer Science', 'Information Technology', 'Electronics', 'Mechanical', 'Other'] });
+  }
+
+  // Email
+  if (/\b(email|email address|mail)\b/i.test(p)) {
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'email', label: 'Email Address', placeholder: 'student@university.edu', required: true, width: 'half' });
+  }
+
+  // Phone Number
+  if (/\b(phone|mobile|contact)\b/i.test(p)) {
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'phone', label: 'Phone Number', placeholder: '+1 (555) 000-0000', required: false, width: 'half' });
+  }
+
+  // Date / DOB
+  if (/\b(date|dob|date of birth)\b/i.test(p)) {
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'date', label: 'Date', placeholder: 'Select date', required: true, width: 'half' });
+  }
+
+  // Rating / Satisfaction
+  if (/\b(rating|stars|satisfaction|score)\b/i.test(p)) {
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'rating', label: 'Rating', placeholder: '', required: true, width: 'full' });
+  }
+
+  // Comments / Suggestions / Description
+  if (/\b(comments|notes|description|suggestions|feedback|details)\b/i.test(p)) {
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'long-text', label: 'Additional Comments', placeholder: 'Provide any additional details…', required: false, width: 'full' });
+  }
+
+  // If prompt mentions custom field names not caught above, extract them dynamically
+  const listParts = p.split(/,|\n|;|and\s+|with\s+|including\s+|also\s+/i);
+  for (const part of listParts) {
+    const clean = part.replace(/^(create|generate|build|make|form|include|fields?|like|such as|options?|option)\s+/i, '').trim();
+    if (clean.length >= 3 && clean.length <= 35 && !/form|generate|create|prompt|please|include|course|enrollment/i.test(clean)) {
+      const label = clean.replace(/\b\w/g, c => c.toUpperCase());
+      if (!seenLabels.has(label.toLowerCase()) && fields.length < 10) {
+        let ftype: FormField['type'] = 'short-text';
+        if (clean.toLowerCase().includes('email')) ftype = 'email';
+        else if (clean.toLowerCase().includes('phone') || clean.toLowerCase().includes('mobile')) ftype = 'phone';
+        else if (clean.toLowerCase().includes('date')) ftype = 'date';
+        else if (clean.toLowerCase().includes('rating')) ftype = 'rating';
+        else if (clean.toLowerCase().includes('file') || clean.toLowerCase().includes('resume')) ftype = 'file';
+        else if (clean.toLowerCase().includes('comment') || clean.toLowerCase().includes('detail')) ftype = 'long-text';
+
+        addField({
+          id: `f_${Math.random().toString(36).slice(2, 7)}`,
+          type: ftype,
+          label,
+          placeholder: `Enter ${label.toLowerCase()}…`,
+          required: true,
+          width: ftype === 'long-text' ? 'full' : 'half',
+        });
+      }
+    }
+  }
+
+  // Default fallback fields if prompt was empty or very short
+  if (fields.length === 0) {
+    addField({ id: `f_1`, type: 'short-text', label: 'Full Name', placeholder: 'Jane Doe', required: true, width: 'half' });
+    addField({ id: `f_2`, type: 'email', label: 'Email Address', placeholder: 'name@example.com', required: true, width: 'half' });
+    addField({ id: `f_3`, type: 'long-text', label: 'Form Details', placeholder: 'Provide relevant details…', required: false, width: 'full' });
+  }
 
   return {
-    title: `${mainTopic} Form`,
-    description: `Form dynamically generated for request: "${prompt}"`,
-    category: 'Custom',
-    emoji: '✨',
+    title,
+    description: `Form dynamically generated for: "${p}"`,
+    category: pLower.includes('student') || pLower.includes('course') ? 'Education' : 'General',
+    emoji: '🎓',
     color: 'royal',
-    fields: [
-      { id: 'f1', type: 'short-text', label: 'Full Name', placeholder: 'Enter full name', required: true, width: 'half' },
-      { id: 'f2', type: 'email', label: 'Email Address', placeholder: 'name@example.com', required: true, width: 'half' },
-      { id: 'f3', type: 'dropdown', label: 'Category / Selection', placeholder: 'Choose option', required: true, width: 'full', options: ['Option A', 'Option B', 'Option C', 'Other'] },
-      { id: 'f4', type: 'long-text', label: 'Additional Information', placeholder: 'Provide relevant details…', required: false, width: 'full' },
-    ],
+    fields,
   };
 }
 

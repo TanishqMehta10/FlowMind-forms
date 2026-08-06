@@ -8,6 +8,7 @@ import {
   apiGetWorkflows, apiUpsertWorkflow
 } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
+import { getAllUserFormsFromLocalStorage } from '@/lib/data';
 
 export interface FormRow {
   id: string;
@@ -93,25 +94,46 @@ export function useForms() {
       if (current.length === 0) setLoading(true);
       return current;
     });
+    const localForms = getAllUserFormsFromLocalStorage();
+
     try {
       const rows = await apiGetForms();
-      const formDocs: FormDoc[] = [];
-      for (const row of rows as FormRow[]) {
-        formDocs.push(rowToFormDoc(row, [], row.submissions ?? 0));
+      if (Array.isArray(rows) && rows.length > 0) {
+        const formDocs: FormDoc[] = [];
+        for (const row of rows as FormRow[]) {
+          formDocs.push(rowToFormDoc(row, [], row.submissions ?? 0));
+        }
+        const combined = [...formDocs];
+        for (const lf of localForms) {
+          if (!combined.some((f) => f.id === lf.id)) {
+            combined.push(lf);
+          }
+        }
+        setForms(combined);
+        setLoading(false);
+        return;
       }
-      setForms(formDocs);
     } catch {
       try {
         const { data: rows } = await supabase.from('forms').select('*').order('updated_at', { ascending: false });
-        if (rows) {
+        if (rows && rows.length > 0) {
           const formDocs: FormDoc[] = [];
           for (const row of rows as FormRow[]) {
             formDocs.push(rowToFormDoc(row, [], row.submissions ?? 0));
           }
-          setForms(formDocs);
+          const combined = [...formDocs];
+          for (const lf of localForms) {
+            if (!combined.some((f) => f.id === lf.id)) {
+              combined.push(lf);
+            }
+          }
+          setForms(combined);
+          setLoading(false);
+          return;
         }
       } catch {}
     }
+    setForms(localForms);
     setLoading(false);
   }, []);
 

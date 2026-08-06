@@ -2,7 +2,7 @@ import type { FormDoc, Submission, Task, FormField, CopilotSuggestion, WorkflowN
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
-/* Real workspace empty arrays — data is populated exclusively from Supabase Database */
+/* Real workspace empty arrays — data is populated from Supabase Database & LocalStorage */
 export const forms: FormDoc[] = [];
 
 export const submissions: Submission[] = [];
@@ -48,6 +48,7 @@ export function saveFormToLocalStorage(form: {
   emoji?: string;
   color?: string;
   status?: string;
+  category?: string;
   passwordProtected?: boolean;
 }) {
   if (typeof window === 'undefined') return;
@@ -55,40 +56,98 @@ export function saveFormToLocalStorage(form: {
     const raw = localStorage.getItem('flowmind_forms_store');
     const store = raw ? JSON.parse(raw) : {};
     const existing = store[form.id] || {};
-    const updated = { ...existing, ...form };
+    const updated = {
+      ...existing,
+      ...form,
+      updatedAt: 'just now',
+      fields: form.fields ?? existing.fields ?? [],
+    };
+    
     store[form.id] = updated;
     if (form.share_slug) {
       store[form.share_slug] = updated;
     }
+    if (!form.id.startsWith('form-')) {
+      store[`form-${form.id}`] = updated;
+    }
+
     localStorage.setItem('flowmind_forms_store', JSON.stringify(store));
+
+    // Update master list of user forms
+    const rawList = localStorage.getItem('flowmind_user_forms_list');
+    const list: any[] = rawList ? JSON.parse(rawList) : [];
+    const idx = list.findIndex((f: any) => f.id === form.id || f.share_slug === form.id || (form.share_slug && f.share_slug === form.share_slug));
+    if (idx >= 0) {
+      list[idx] = { ...list[idx], ...updated };
+    } else {
+      list.unshift(updated);
+    }
+    localStorage.setItem('flowmind_user_forms_list', JSON.stringify(list));
   } catch (err) {
     console.warn('LocalStorage form save error:', err);
   }
+}
+
+export function getAllUserFormsFromLocalStorage(): FormDoc[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const rawList = localStorage.getItem('flowmind_user_forms_list');
+    if (rawList) {
+      const list = JSON.parse(rawList);
+      if (Array.isArray(list)) {
+        return list.map((item: any) => ({
+          id: item.id,
+          title: item.title || 'Untitled Form',
+          description: item.description || '',
+          status: item.status || 'draft',
+          fields: item.fields || [],
+          submissions: item.submissions || 0,
+          conversion: item.conversion || 0,
+          updatedAt: item.updatedAt || 'Recently',
+          category: item.category || 'General',
+          emoji: item.emoji || '📝',
+          color: item.color || 'royal',
+          passwordProtected: !!item.passwordProtected,
+        }));
+      }
+    }
+  } catch (err) {
+    console.warn('LocalStorage form list read error:', err);
+  }
+  return [];
 }
 
 export function getFormFromLocalStorage(formIdOrSlug: string): FormDoc | null {
   if (typeof window === 'undefined') return null;
   try {
     const raw = localStorage.getItem('flowmind_forms_store');
-    if (!raw) return null;
-    const store = JSON.parse(raw);
-    const item = store[formIdOrSlug] || store[formIdOrSlug.replace('form-', '')];
-    if (item) {
-      return {
-        id: item.id || formIdOrSlug,
-        title: item.title || 'Public Form',
-        description: item.description || '',
-        status: item.status || 'published',
-        fields: item.fields || [],
-        submissions: item.submissions || 0,
-        conversion: item.conversion || 0,
-        updatedAt: item.updatedAt || 'Recently',
-        category: item.category || 'General',
-        emoji: item.emoji || '📝',
-        color: item.color || 'royal',
-        passwordProtected: !!item.passwordProtected,
-      };
+    if (raw) {
+      const store = JSON.parse(raw);
+      const targetKey = Object.keys(store).find(
+        (key) => key === formIdOrSlug || key === `form-${formIdOrSlug}` || store[key]?.id === formIdOrSlug || store[key]?.share_slug === formIdOrSlug
+      );
+      const item = targetKey ? store[targetKey] : null;
+      if (item) {
+        return {
+          id: item.id || formIdOrSlug,
+          title: item.title || 'Public Form',
+          description: item.description || '',
+          status: item.status || 'published',
+          fields: item.fields || [],
+          submissions: item.submissions || 0,
+          conversion: item.conversion || 0,
+          updatedAt: item.updatedAt || 'Recently',
+          category: item.category || 'General',
+          emoji: item.emoji || '📝',
+          color: item.color || 'royal',
+          passwordProtected: !!item.passwordProtected,
+        };
+      }
     }
+
+    const list = getAllUserFormsFromLocalStorage();
+    const found = list.find((f) => f.id === formIdOrSlug || f.id.replace('form-', '') === formIdOrSlug || (f as any).share_slug === formIdOrSlug);
+    if (found) return found;
   } catch (err) {
     console.warn('LocalStorage form get error:', err);
   }

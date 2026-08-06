@@ -210,6 +210,7 @@ export function FormWorkspace({
       if (fid) {
         await writeFields(fid, fields);
         setDirty(false);
+        window.dispatchEvent(new Event('authChange'));
         toast({ kind: 'success', title: 'Form saved' });
       }
     } catch (err: any) {
@@ -235,6 +236,7 @@ export function FormWorkspace({
         await writeFields(fid, fields, 'published');
         setStatus('published');
         setDirty(false);
+        window.dispatchEvent(new Event('authChange'));
         toast({ kind: 'success', title: 'Form published!', desc: 'Your form is live and accessible via link or QR code.' });
       } else {
         toast({ kind: 'error', title: 'Publishing failed', desc: 'Could not create or locate form record.' });

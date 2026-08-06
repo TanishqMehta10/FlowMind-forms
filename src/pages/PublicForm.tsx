@@ -728,31 +728,6 @@ export function PublicForm({
             })}
           </div>
 
-          {/* Additional Respondent Email/Name if not provided */}
-          {!fields.some((f) => f.type === 'email') && (
-            <div className="pt-4 border-t border-ink-300/20 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="label">Your Name</label>
-                <input
-                  value={respondentName}
-                  onChange={(e) => setRespondentName(e.target.value)}
-                  placeholder="Jane Doe"
-                  className="input"
-                />
-              </div>
-              <div>
-                <label className="label">Your Email</label>
-                <input
-                  type="email"
-                  value={respondentEmail}
-                  onChange={(e) => setRespondentEmail(e.target.value)}
-                  placeholder="jane@company.com"
-                  className="input"
-                />
-              </div>
-            </div>
-          )}
-
           {/* Submit Action */}
           <div className="pt-6 border-t border-ink-300/20">
             <button

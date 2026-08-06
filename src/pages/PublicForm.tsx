@@ -448,11 +448,6 @@ export function PublicForm({
             >
               <RefreshCw className="w-4 h-4" /> Submit Another Response
             </button>
-            {onBackToApp && (
-              <button onClick={onBackToApp} className="btn-ghost w-full py-2.5 text-sm">
-                <ArrowLeft className="w-4 h-4" /> Back to Workspace
-              </button>
-            )}
           </div>
           <div className="pt-6 border-t border-ink-300/20 flex items-center justify-center gap-1.5 text-xs text-ink-400">
             <Sparkles className="w-3.5 h-3.5 text-royal-500" /> Powered by <span className="font-bold text-ink-700">FlowMind AI</span>
@@ -471,17 +466,6 @@ export function PublicForm({
             <Sparkles className="w-4 h-4" />
           </div>
           <span className="font-bold text-sm text-ink-900 tracking-tight">FlowMind AI</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1">
-            <LanguageSelector onSelectLanguage={handleRespondentLanguageChange} />
-            {translating && <RefreshCw className="w-3.5 h-3.5 text-royal-600 animate-spin" />}
-          </div>
-          {onBackToApp && (
-            <button onClick={onBackToApp} className="btn-ghost px-3 py-1.5 text-xs">
-              <ArrowLeft className="w-3.5 h-3.5" /> Workspace
-            </button>
-          )}
         </div>
       </div>
 

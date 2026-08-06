@@ -376,6 +376,9 @@ def db_get_form_fields(form_id: str) -> List[Dict[str, Any]]:
     if form and form.get("id"):
         real_id = form["id"]
 
+    if real_id in form_fields_store and len(form_fields_store[real_id]) > 0:
+        return form_fields_store[real_id]
+
     if firestore_db:
         try:
             docs = firestore_db.collection("form_fields").where("form_id", "==", real_id).get()

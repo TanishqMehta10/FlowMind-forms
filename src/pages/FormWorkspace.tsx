@@ -65,6 +65,11 @@ export function FormWorkspace({
     }
   };
 
+  const fieldsRef = useRef(fields);
+  useEffect(() => {
+    fieldsRef.current = fields;
+  }, [fields]);
+
   const loadForm = useCallback(async () => {
     if (!activeFormId) { setLoading(false); return; }
     try {
@@ -75,12 +80,16 @@ export function FormWorkspace({
       setTitle(r.title as string); setDescription(r.description as string); setStatus(r.status as 'draft' | 'published' | 'archived');
       setEmoji(r.emoji as string); setColor(r.color as string);
       
-      setFields((fieldRows as Record<string, unknown>[] | null)?.map((row) => ({
+      const loaded = (fieldRows as Record<string, unknown>[] | null)?.map((row) => ({
         id: row.id as string, type: row.type as FormField['type'], label: row.label as string,
         placeholder: (row.placeholder as string) || undefined,
         description: (row.description as string) || undefined, required: row.required as boolean,
         options: (row.options as string[] | null)?.length ? (row.options as string[]) : undefined, width: row.width as 'half' | 'full',
-      })) ?? []);
+      })) ?? [];
+
+      if (loaded.length > 0 || fieldsRef.current.length === 0) {
+        setFields(loaded);
+      }
     } catch (e) {
       console.warn('API load form fallback to Supabase:', e);
       try {
@@ -92,7 +101,7 @@ export function FormWorkspace({
           setEmoji(formRow.emoji || '📝');
           setColor(formRow.color || 'royal');
           const { data: fieldRows } = await supabase.from('form_fields').select('*').eq('form_id', activeFormId).order('position', { ascending: true });
-          if (fieldRows) {
+          if (fieldRows && (fieldRows.length > 0 || fieldsRef.current.length === 0)) {
             setFields(fieldRows.map((row: any) => ({
               id: row.id, type: row.type, label: row.label, placeholder: row.placeholder || undefined,
               description: row.description || undefined, required: row.required,
@@ -227,21 +236,38 @@ export function FormWorkspace({
   };
 
   const handleAIGenerated = async (t: string, d: string, f: FormField[]) => {
-    setTitle(t); setDescription(d);
-    const fid = await ensureFormId();
+    setTitle(t);
+    setDescription(d);
+    setFields(f);
+    fieldsRef.current = f;
+    
+    let fid = activeFormId;
+    if (!fid) {
+      fid = await ensureFormId();
+    }
+    
     if (fid && f.length) {
       const mapped = f.map((field, i) => ({
-        id: field.id || crypto.randomUUID(), type: field.type, label: field.label,
-        placeholder: field.placeholder ?? '', description: field.description ?? '',
-        required: field.required, options: field.options ?? [], width: field.width, position: i,
+        id: field.id || crypto.randomUUID(),
+        type: field.type,
+        label: field.label,
+        placeholder: field.placeholder ?? '',
+        description: field.description ?? '',
+        required: !!field.required,
+        options: field.options ?? [],
+        width: field.width ?? 'full',
+        position: i,
       }));
-      await apiSaveFormFields(fid, mapped);
       setFields(mapped as any);
-    } else {
-      setFields(f);
+      fieldsRef.current = mapped as any;
+      try {
+        await apiSaveFormFields(fid, mapped);
+      } catch (err) {
+        console.warn('Save AI fields warning:', err);
+      }
     }
     setDirty(false);
-    toast({ kind: 'success', title: 'Form created', desc: t });
+    toast({ kind: 'success', title: 'Form created with AI', desc: t });
   };
 
   if (loading) {

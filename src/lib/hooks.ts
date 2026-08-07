@@ -8,7 +8,7 @@ import {
   apiGetWorkflows, apiUpsertWorkflow
 } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
-import { getAllUserFormsFromLocalStorage } from '@/lib/data';
+import { getAllUserFormsFromLocalStorage, getSubmissionsFromLocalStorage, saveSubmissionToLocalStorage } from '@/lib/data';
 
 export interface FormRow {
   id: string;
@@ -356,10 +356,17 @@ export function useSubmissions(formId?: string) {
 
   const fetchSubs = useCallback(async () => {
     setLoading(true);
+
+    const localSubs = getSubmissionsFromLocalStorage();
+    let query = supabase.from('submissions').select('*').order('created_at', { ascending: false });
+    if (formId) {
+      query = query.eq('form_id', formId);
+    }
+
     try {
-      const rows = await apiGetSubmissions(formId);
-      setSubmissions(
-        rows.map((r: any) => ({
+      const { data: rows } = await query;
+      if (rows && rows.length > 0) {
+        const mapped: Submission[] = rows.map((r: any) => ({
           id: r.id,
           formId: r.form_id,
           formTitle: '',
@@ -369,23 +376,92 @@ export function useSubmissions(formId?: string) {
           status: r.status || 'pending',
           priority: r.priority || 'medium',
           data: r.data || {},
-        })),
-      );
-    } catch {
-      setSubmissions([]);
+        }));
+
+        const combined = [...mapped];
+        for (const ls of localSubs) {
+          if (!formId || ls.form_id === formId) {
+            if (!combined.some((s) => s.id === ls.id)) {
+              combined.push({
+                id: ls.id,
+                formId: ls.form_id,
+                formTitle: '',
+                respondent: ls.respondent || 'Anonymous',
+                email: ls.email || 'respondent@example.com',
+                submittedAt: timeAgo(ls.created_at),
+                status: ls.status || 'pending',
+                priority: ls.priority || 'medium',
+                data: ls.data || {},
+              });
+            }
+          }
+        }
+
+        setSubmissions(combined);
+        setLoading(false);
+        return;
+      }
+    } catch (err) {
+      console.warn('Supabase fetch submissions warning:', err);
     }
+
+    try {
+      const apiRows = await apiGetSubmissions(formId);
+      if (Array.isArray(apiRows) && apiRows.length > 0) {
+        const mapped: Submission[] = apiRows.map((r: any) => ({
+          id: r.id,
+          formId: r.form_id,
+          formTitle: '',
+          respondent: r.respondent || 'Anonymous',
+          email: r.email || 'respondent@example.com',
+          submittedAt: timeAgo(r.created_at),
+          status: r.status || 'pending',
+          priority: r.priority || 'medium',
+          data: r.data || {},
+        }));
+        setSubmissions(mapped);
+        setLoading(false);
+        return;
+      }
+    } catch {}
+
+    // Fallback to local submissions
+    const filteredLocal = formId ? localSubs.filter((s: any) => s.form_id === formId) : localSubs;
+    setSubmissions(
+      filteredLocal.map((ls: any) => ({
+        id: ls.id,
+        formId: ls.form_id,
+        formTitle: '',
+        respondent: ls.respondent || 'Anonymous',
+        email: ls.email || 'respondent@example.com',
+        submittedAt: timeAgo(ls.created_at),
+        status: ls.status || 'pending',
+        priority: ls.priority || 'medium',
+        data: ls.data || {},
+      })),
+    );
     setLoading(false);
   }, [formId]);
 
   useEffect(() => {
     fetchSubs();
+    const handler = () => fetchSubs();
+    window.addEventListener('authChange', handler);
+    window.addEventListener('submissionChange', handler);
+    return () => {
+      window.removeEventListener('authChange', handler);
+      window.removeEventListener('submissionChange', handler);
+    };
   }, [fetchSubs]);
 
   const updateStatus = async (id: string, status: Submission['status']) => {
     try {
-      await apiUpdateSubmissionStatus(id, status);
-      await fetchSubs();
+      await supabase.from('submissions').update({ status }).eq('id', id);
     } catch {}
+    try {
+      await apiUpdateSubmissionStatus(id, status);
+    } catch {}
+    await fetchSubs();
   };
 
   const createSubmission = async (
@@ -395,20 +471,33 @@ export function useSubmissions(formId?: string) {
     data: Record<string, string>,
     priority: Submission['priority'] = 'medium',
   ) => {
+    const newId = `sub_${Math.random().toString(36).slice(2, 10)}`;
+    const subRecord = {
+      id: newId,
+      form_id: targetFormId,
+      respondent,
+      email,
+      data,
+      priority,
+      status: 'pending',
+      created_at: new Date().toISOString(),
+    };
+
     try {
-      await apiCreateSubmission({
-        form_id: targetFormId,
-        respondent,
-        email,
-        data,
-        priority,
-        status: 'pending',
-      });
-      await fetchSubs();
-      return true;
-    } catch {
-      return false;
+      await supabase.from('submissions').insert(subRecord);
+    } catch (sbErr) {
+      console.warn('Supabase submission insert warning:', sbErr);
     }
+
+    saveSubmissionToLocalStorage(subRecord);
+
+    try {
+      await apiCreateSubmission(subRecord as any);
+    } catch {}
+
+    window.dispatchEvent(new Event('submissionChange'));
+    await fetchSubs();
+    return true;
   };
 
   return { submissions, loading, updateStatus, createSubmission, refresh: fetchSubs };

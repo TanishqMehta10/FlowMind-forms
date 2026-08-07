@@ -153,3 +153,44 @@ export function getFormFromLocalStorage(formIdOrSlug: string): FormDoc | null {
   }
   return null;
 }
+
+export function saveSubmissionToLocalStorage(sub: {
+  id?: string;
+  form_id: string;
+  respondent: string;
+  email: string;
+  status?: string;
+  priority?: string;
+  data: Record<string, string>;
+}) {
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = localStorage.getItem('flowmind_submissions_list');
+    const list: any[] = raw ? JSON.parse(raw) : [];
+    const newSub = {
+      id: sub.id || `sub_${Math.random().toString(36).slice(2, 10)}`,
+      form_id: sub.form_id,
+      respondent: sub.respondent,
+      email: sub.email,
+      status: sub.status || 'pending',
+      priority: sub.priority || 'medium',
+      data: sub.data,
+      created_at: new Date().toISOString(),
+    };
+    list.unshift(newSub);
+    localStorage.setItem('flowmind_submissions_list', JSON.stringify(list));
+  } catch (err) {
+    console.warn('LocalStorage submission save error:', err);
+  }
+}
+
+export function getSubmissionsFromLocalStorage(): any[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem('flowmind_submissions_list');
+    if (raw) return JSON.parse(raw);
+  } catch (err) {
+    console.warn('LocalStorage submission read error:', err);
+  }
+  return [];
+}

@@ -4,7 +4,7 @@ import {
   PenLine, ArrowLeft, RefreshCw,
 } from 'lucide-react';
 import type { FormDoc, FormField } from '@/types';
-import { forms as initialForms, getFormFromLocalStorage, saveFormToLocalStorage } from '@/lib/data';
+import { forms as initialForms, getFormFromLocalStorage, saveFormToLocalStorage, saveSubmissionToLocalStorage } from '@/lib/data';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/components/Toast';
 import { LanguageSelector } from '@/components/LanguageSelector';
@@ -325,8 +325,8 @@ export function PublicForm({
 
     try {
       if (form?.id) {
-        // Send to FastAPI backend
-        await apiCreateSubmission({
+        // Save submission to LocalStorage
+        saveSubmissionToLocalStorage({
           form_id: form.id,
           respondent: finalName,
           email: finalEmail,
@@ -335,7 +335,7 @@ export function PublicForm({
           data: formattedData,
         });
 
-        // Also insert submission to Supabase
+        // Insert submission to Supabase
         await supabase.from('submissions').insert({
           form_id: form.id,
           respondent: finalName,
@@ -345,10 +345,25 @@ export function PublicForm({
           data: formattedData,
         });
 
+        // Send to FastAPI backend
+        try {
+          await apiCreateSubmission({
+            form_id: form.id,
+            respondent: finalName,
+            email: finalEmail,
+            status: 'pending',
+            priority: 'medium',
+            data: formattedData,
+          });
+        } catch {}
+
         const { error: rpcErr } = await supabase.rpc('increment_form_submissions', { form_id_arg: form.id });
         if (rpcErr) {
           await supabase.from('forms').update({ submissions: (form.submissions || 0) + 1 }).eq('id', form.id);
         }
+
+        window.dispatchEvent(new Event('submissionChange'));
+        window.dispatchEvent(new Event('authChange'));
       }
     } catch (err) {
       console.warn('Submission insert fallback warning:', err);

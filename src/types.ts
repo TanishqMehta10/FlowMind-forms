@@ -34,6 +34,7 @@ export interface FormField {
 
 export interface FormDoc {
   id: string;
+  share_slug?: string;
   title: string;
   description: string;
   status: 'draft' | 'published' | 'archived';

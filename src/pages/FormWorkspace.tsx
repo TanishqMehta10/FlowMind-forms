@@ -30,6 +30,7 @@ export function FormWorkspace({
 }) {
   const { toast } = useToast();
   const [activeFormId, setActiveFormId] = useState<string | null>(formId);
+  const [shareSlug, setShareSlug] = useState<string>(form?.share_slug ?? '');
   const [title, setTitle] = useState(form?.title ?? 'Untitled Form');
   const [description, setDescription] = useState(form?.description ?? '');
   const [fields, setFields] = useState<FormField[]>(form?.fields ?? []);
@@ -81,6 +82,7 @@ export function FormWorkspace({
       
       setTitle(r.title as string); setDescription(r.description as string); setStatus(r.status as 'draft' | 'published' | 'archived');
       setEmoji(r.emoji as string); setColor(r.color as string);
+      if (r.share_slug) setShareSlug(r.share_slug as string);
       
       const loaded = (fieldRows as Record<string, unknown>[] | null)?.map((row) => ({
         id: row.id as string, type: row.type as FormField['type'], label: row.label as string,
@@ -102,6 +104,7 @@ export function FormWorkspace({
           setStatus(formRow.status || 'draft');
           setEmoji(formRow.emoji || '📝');
           setColor(formRow.color || 'royal');
+          if (formRow.share_slug) setShareSlug(formRow.share_slug);
           const { data: fieldRows } = await supabase.from('form_fields').select('*').eq('form_id', activeFormId).order('position', { ascending: true });
           if (fieldRows && (fieldRows.length > 0 || fieldsRef.current.length === 0)) {
             setFields(fieldRows.map((row: any) => ({
@@ -119,12 +122,8 @@ export function FormWorkspace({
   }, [activeFormId]);
 
   useEffect(() => {
-    if (activeFormId) {
-      loadForm();
-    } else {
-      setLoading(false);
-    }
-  }, [activeFormId, loadForm]);
+    loadForm();
+  }, [loadForm]);
 
   const markDirty = () => setDirty(true);
 
@@ -141,7 +140,9 @@ export function FormWorkspace({
     }
 
     const generatedId = crypto.randomUUID();
-    const slug = `form-${Math.random().toString(36).slice(2, 8)}`;
+    const slug = shareSlug || `form-${Math.random().toString(36).slice(2, 8)}`;
+    setShareSlug(slug);
+
     const formRecord = {
       id: generatedId,
       user_id: userId,
@@ -184,6 +185,9 @@ export function FormWorkspace({
       } catch {}
     }
 
+    const currentSlug = shareSlug || `form-${fid.slice(0, 8)}`;
+    if (!shareSlug) setShareSlug(currentSlug);
+
     const formPatch = {
       id: fid,
       user_id: userId,
@@ -193,6 +197,7 @@ export function FormWorkspace({
       emoji: emoji || '📝',
       color: color || 'royal',
       category: 'General',
+      share_slug: currentSlug,
       updated_at: new Date().toISOString(),
     };
 
@@ -228,6 +233,7 @@ export function FormWorkspace({
 
     saveFormToLocalStorage({
       id: fid,
+      share_slug: currentSlug,
       title,
       description,
       fields: currentFields,
@@ -237,7 +243,7 @@ export function FormWorkspace({
     });
 
     try {
-      await apiUpdateForm(fid, { title, description, status: newStatus || status });
+      await apiUpdateForm(fid, { title, description, status: newStatus || status, share_slug: currentSlug });
       await apiSaveFormFields(fid, mapped);
     } catch {}
   };

@@ -131,10 +131,10 @@ export function PublicForm({
 
       // 2. Secondary: Try LocalStorage fallback
       const localForm = getFormFromLocalStorage(formId);
-      if (localForm && localForm.fields && localForm.fields.length > 0) {
+      if (localForm) {
         if (mounted) {
           setForm(localForm);
-          setFields(localForm.fields);
+          setFields(localForm.fields || []);
           if (localForm.passwordProtected) setPasswordGate(true);
           if (localForm.status === 'archived') setExpired(true);
           setLoading(false);
@@ -143,7 +143,49 @@ export function PublicForm({
         }
       }
 
-      // 3. Fallback to demo forms if not found in database
+      // 3. Try FastAPI backend API
+      try {
+        const apiRes = await apiGetForm(formId);
+        if (apiRes && apiRes.form) {
+          const formRow = apiRes.form;
+          const fieldRows = apiRes.fields || [];
+          if (mounted) {
+            const doc: FormDoc = {
+              id: formRow.id,
+              title: formRow.title || 'Public Form',
+              description: formRow.description || '',
+              status: formRow.status || 'published',
+              fields: (fieldRows || []).map((r: any) => ({
+                id: r.id,
+                type: r.type,
+                label: r.label,
+                placeholder: r.placeholder,
+                description: r.description,
+                required: r.required,
+                options: r.options,
+                width: r.width || 'full',
+              })),
+              submissions: formRow.submissions || 0,
+              conversion: formRow.conversion || 0,
+              updatedAt: formRow.updated_at || 'Recently',
+              category: formRow.category || 'General',
+              emoji: formRow.emoji || '📝',
+              color: formRow.color || 'royal',
+              passwordProtected: formRow.password_protect || false,
+            };
+            setForm(doc);
+            setFields(doc.fields);
+            saveFormToLocalStorage(doc);
+            if (doc.passwordProtected) setPasswordGate(true);
+            if (doc.status === 'archived') setExpired(true);
+            setLoading(false);
+            clearTimeout(safetyTimer);
+            return;
+          }
+        }
+      } catch (err) {}
+
+      // 4. Fallback demo form
       const found = initialForms.find((f) => f.id === formId || f.id.replace('f-', '') === formId);
       if (mounted) {
         if (found) {
@@ -151,8 +193,20 @@ export function PublicForm({
           setFields(found.fields);
           if (found.status === 'archived') setExpired(true);
         } else {
-          const fallbackDoc = initialForms[0];
-          setForm(fallbackDoc);
+          const fallbackDoc = initialForms[0] || {
+            id: formId,
+            title: 'Project Submission Form',
+            description: 'Public Submission Form',
+            status: 'published',
+            fields: [],
+            submissions: 0,
+            conversion: 0,
+            updatedAt: 'Recently',
+            category: 'General',
+            emoji: '📝',
+            color: 'royal',
+          };
+          setForm(fallbackDoc as FormDoc);
           setFields(fallbackDoc?.fields || []);
         }
         setLoading(false);

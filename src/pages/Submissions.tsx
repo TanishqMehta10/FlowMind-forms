@@ -125,12 +125,14 @@ export function Submissions() {
   };
 
   const approve = async (id: string) => {
+    setSelectedSubmission((prev) => (prev ? { ...prev, status: 'approved' } : null));
     await updateStatus(id, 'approved');
     toast({ kind: 'success', title: 'Submission approved' });
     setDrawerOpen(false);
   };
 
   const reject = async (id: string) => {
+    setSelectedSubmission((prev) => (prev ? { ...prev, status: 'rejected' } : null));
     await updateStatus(id, 'rejected');
     toast({ kind: 'error', title: 'Submission rejected' });
     setDrawerOpen(false);

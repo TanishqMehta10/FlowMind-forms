@@ -8,7 +8,7 @@ import {
   apiGetWorkflows, apiUpsertWorkflow
 } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
-import { getAllUserFormsFromLocalStorage, getSubmissionsFromLocalStorage, saveSubmissionToLocalStorage } from '@/lib/data';
+import { getAllUserFormsFromLocalStorage, getSubmissionsFromLocalStorage, saveSubmissionToLocalStorage, updateSubmissionInLocalStorage } from '@/lib/data';
 
 export interface FormRow {
   id: string;
@@ -455,12 +455,27 @@ export function useSubmissions(formId?: string) {
   }, [fetchSubs]);
 
   const updateStatus = async (id: string, status: Submission['status']) => {
+    // 1. Optimistic React state update
+    setSubmissions((prev) =>
+      prev.map((s) => (s.id === id ? { ...s, status } : s))
+    );
+
+    // 2. LocalStorage update
+    updateSubmissionInLocalStorage(id, status);
+
+    // 3. Supabase Cloud DB update
     try {
       await supabase.from('submissions').update({ status }).eq('id', id);
-    } catch {}
+    } catch (err) {
+      console.warn('Supabase submission status update warning:', err);
+    }
+
+    // 4. API backend update
     try {
       await apiUpdateSubmissionStatus(id, status);
     } catch {}
+
+    window.dispatchEvent(new Event('submissionChange'));
     await fetchSubs();
   };
 

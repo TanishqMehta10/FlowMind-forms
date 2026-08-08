@@ -194,3 +194,19 @@ export function getSubmissionsFromLocalStorage(): any[] {
   }
   return [];
 }
+
+export function updateSubmissionInLocalStorage(id: string, status: string) {
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = localStorage.getItem('flowmind_submissions_list');
+    if (!raw) return;
+    const list: any[] = JSON.parse(raw);
+    const idx = list.findIndex((s) => s.id === id);
+    if (idx >= 0) {
+      list[idx].status = status;
+      localStorage.setItem('flowmind_submissions_list', JSON.stringify(list));
+    }
+  } catch (err) {
+    console.warn('LocalStorage submission update error:', err);
+  }
+}

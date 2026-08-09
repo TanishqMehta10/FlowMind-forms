@@ -184,11 +184,14 @@ function Shell() {
   );
 }
 
+import { PWAInstallPrompt } from '@/components/PWAInstallPrompt';
+
 export default function App() {
   return (
     <ToastProvider>
       <AuthProvider>
         <Shell />
+        <PWAInstallPrompt />
       </AuthProvider>
     </ToastProvider>
   );

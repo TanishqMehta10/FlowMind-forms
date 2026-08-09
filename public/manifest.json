@@ -1,0 +1,26 @@
+{
+  "short_name": "FlowMind",
+  "name": "Flowmind Forms",
+  "description": "AI-Powered Smart Form Builder & Workflow Platform",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": "/",
+  "scope": "/",
+  "background_color": "#FAFAFA",
+  "theme_color": "#6366F1",
+  "display": "standalone",
+  "orientation": "any",
+  "categories": ["productivity", "utilities", "business"]
+}

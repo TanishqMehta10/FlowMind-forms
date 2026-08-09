@@ -1,29 +1,30 @@
-# Python
-__pycache__/
-*.py[cod]
-*.pyo
-*.pyd
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
 
-# Virtual Environment
-venv/
+node_modules
+dist
+dist-ssr
+*.local
 
-# Environment Variables
+.venv
+__pycache__
+*.pyc
+
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
 .env
 .env.*
-
-# VS Code
-.vscode/
-
-# Python Cache
-.pytest_cache/
-.mypy_cache/
-
-# Logs
-*.log
-
-# Uploads
-uploads/
-
-# OS Files
-.DS_Store
-Thumbs.db
+env
+.firebase

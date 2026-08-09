@@ -1,0 +1,165 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-canvas text-ink-900 font-sans antialiased;
+    background-image:
+      radial-gradient(60rem 60rem at 110% -10%, rgba(99, 102, 241, 0.06), transparent 60%),
+      radial-gradient(50rem 50rem at -10% 110%, rgba(139, 92, 246, 0.05), transparent 60%);
+    background-attachment: fixed;
+  }
+  * {
+    @apply border-ink-300/40;
+  }
+  ::selection {
+    @apply bg-royal-200/70 text-royal-900;
+  }
+  :focus-visible {
+    @apply outline-none ring-2 ring-royal-400/60 ring-offset-2 ring-offset-canvas;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-ink-300/50 rounded-full border-2 border-transparent bg-clip-padding;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-ink-400/60;
+  }
+}
+
+@layer components {
+  .clay {
+    @apply bg-white rounded-2xl shadow-clay border border-white/70;
+  }
+  .clay-lg {
+    @apply bg-white rounded-3xl shadow-clay-lg border border-white/70;
+  }
+  .clay-sm {
+    @apply bg-white rounded-xl shadow-clay-sm border border-white/70;
+  }
+  .clay-inset {
+    @apply bg-canvas rounded-xl shadow-clay-inset border border-ink-300/30;
+  }
+
+  /* Max Claymorphism Effect Classes */
+  .clay-max {
+    background: linear-gradient(145deg, #ffffff 0%, #f4f6fb 100%);
+    box-shadow: 10px 14px 28px rgba(165, 175, 202, 0.45), -10px -10px 24px rgba(255, 255, 255, 0.95), inset 3px 3px 6px rgba(255, 255, 255, 0.8), inset -3px -3px 6px rgba(180, 190, 215, 0.25);
+    border: 2px solid rgba(255, 255, 255, 0.85);
+    border-radius: 2rem;
+  }
+  .clay-max-sm {
+    background: linear-gradient(145deg, #ffffff 0%, #f4f6fb 100%);
+    box-shadow: 6px 8px 18px rgba(165, 175, 202, 0.35), -6px -6px 16px rgba(255, 255, 255, 0.9), inset 2px 2px 4px rgba(255, 255, 255, 0.8), inset -2px -2px 4px rgba(180, 190, 215, 0.2);
+    border: 1.5px solid rgba(255, 255, 255, 0.85);
+    border-radius: 1.25rem;
+  }
+  .clay-max-royal {
+    background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+    box-shadow: 8px 12px 24px rgba(79, 70, 229, 0.4), -6px -6px 16px rgba(255, 255, 255, 0.4), inset 3px 3px 6px rgba(255, 255, 255, 0.45), inset -3px -3px 6px rgba(0, 0, 0, 0.25);
+    border: 1.5px solid rgba(255, 255, 255, 0.4);
+    color: white;
+  }
+  .clay-max-accent {
+    background: linear-gradient(135deg, #a855f7 0%, #8b5cf6 100%);
+    box-shadow: 8px 12px 24px rgba(139, 92, 246, 0.4), -6px -6px 16px rgba(255, 255, 255, 0.4), inset 3px 3px 6px rgba(255, 255, 255, 0.45), inset -3px -3px 6px rgba(0, 0, 0, 0.25);
+    border: 1.5px solid rgba(255, 255, 255, 0.4);
+    color: white;
+  }
+  .clay-max-coral {
+    background: linear-gradient(135deg, #f87171 0%, #ef4444 100%);
+    box-shadow: 8px 12px 24px rgba(239, 68, 68, 0.35), -6px -6px 16px rgba(255, 255, 255, 0.4), inset 3px 3px 6px rgba(255, 255, 255, 0.45), inset -3px -3px 6px rgba(0, 0, 0, 0.2);
+    border: 1.5px solid rgba(255, 255, 255, 0.4);
+    color: white;
+  }
+  .clay-max-emerald {
+    background: linear-gradient(135deg, #34d399 0%, #10b981 100%);
+    box-shadow: 8px 12px 24px rgba(16, 185, 129, 0.35), -6px -6px 16px rgba(255, 255, 255, 0.4), inset 3px 3px 6px rgba(255, 255, 255, 0.45), inset -3px -3px 6px rgba(0, 0, 0, 0.2);
+    border: 1.5px solid rgba(255, 255, 255, 0.4);
+    color: white;
+  }
+  .clay-max-inset {
+    background: #ebf0f7;
+    box-shadow: inset 4px 5px 10px rgba(165, 175, 202, 0.5), inset -4px -5px 10px rgba(255, 255, 255, 0.9);
+    border-radius: 1.25rem;
+  }
+  .glass {
+    background: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    @apply border border-white/60;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 font-semibold rounded-xl transition-all duration-200 ease-spring select-none active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none;
+  }
+  .btn-primary {
+    @apply btn bg-royal-600 text-white shadow-clay-sm hover:bg-royal-700 hover:shadow-clay hover:-translate-y-0.5;
+  }
+  .btn-accent {
+    @apply btn bg-accent-600 text-white shadow-clay-sm hover:bg-accent-700 hover:shadow-clay hover:-translate-y-0.5;
+  }
+  .btn-ghost {
+    @apply btn bg-white text-ink-700 border border-ink-300/40 shadow-clay-sm hover:bg-canvas hover:-translate-y-0.5;
+  }
+  .btn-soft {
+    @apply btn bg-royal-50 text-royal-700 hover:bg-royal-100;
+  }
+  .btn-danger {
+    @apply btn bg-coral-500 text-white hover:bg-coral-600 shadow-clay-sm;
+  }
+  .input {
+    @apply w-full bg-white rounded-xl border border-ink-300/40 px-4 py-2.5 text-sm text-ink-900 placeholder:text-ink-400 shadow-clay-sm transition-all duration-200 focus:border-royal-400 focus:shadow-glow;
+  }
+  .label {
+    @apply block text-xs font-semibold text-ink-500 mb-1.5 tracking-wide uppercase;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold;
+  }
+  .nav-link {
+    @apply flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-ink-500 transition-all duration-200 hover:bg-white hover:text-ink-900 hover:shadow-clay-sm;
+  }
+  .nav-link-active {
+    @apply bg-white text-royal-700 shadow-clay-sm hover:bg-white hover:text-royal-700;
+  }
+  .skeleton {
+    background: linear-gradient(90deg, #eceef3 25%, #f6f7fa 37%, #eceef3 63%);
+    background-size: 1000px 100%;
+    @apply animate-shimmer rounded-lg;
+  }
+  .card-hover {
+    @apply transition-all duration-300 ease-spring hover:-translate-y-1 hover:shadow-clay-lg;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .drag-none {
+    -webkit-user-drag: none;
+    user-select: none;
+  }
+}

@@ -39,6 +39,19 @@ const aiSteps = [
 
 export const aiGenerateSteps = aiSteps;
 
+export function getCurrentUserIdentifier(): string {
+  if (typeof window === 'undefined') return 'user_default';
+  try {
+    const rawSession = localStorage.getItem('supabase.auth.token');
+    if (rawSession) {
+      const parsed = JSON.parse(rawSession);
+      if (parsed?.user?.email) return parsed.user.email.toLowerCase().trim();
+      if (parsed?.user?.id) return parsed.user.id.toLowerCase().trim();
+    }
+  } catch {}
+  return 'user_default';
+}
+
 export function saveFormToLocalStorage(form: {
   id: string;
   title: string;

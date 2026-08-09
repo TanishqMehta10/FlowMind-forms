@@ -8,7 +8,7 @@ import {
   apiGetWorkflows, apiUpsertWorkflow
 } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
-import { getAllUserFormsFromLocalStorage, getSubmissionsFromLocalStorage, saveSubmissionToLocalStorage, updateSubmissionInLocalStorage } from '@/lib/data';
+import { getAllUserFormsFromLocalStorage, getSubmissionsFromLocalStorage, saveSubmissionToLocalStorage, updateSubmissionInLocalStorage, getCurrentUserIdentifier } from '@/lib/data';
 
 export interface FormRow {
   id: string;
@@ -96,13 +96,20 @@ export function useForms() {
     });
 
     const localForms = getAllUserFormsFromLocalStorage();
+    const currentUserIdentifier = getCurrentUserIdentifier();
 
     try {
-      // 1. Fetch all forms directly from Supabase Cloud DB
-      const { data: rows, error: formsErr } = await supabase
+      // 1. Fetch forms directly from Supabase Cloud DB
+      let query = supabase
         .from('forms')
         .select('*')
         .order('updated_at', { ascending: false });
+
+      if (currentUserIdentifier && currentUserIdentifier !== 'user_default') {
+        query = query.or(`user_id.eq.${currentUserIdentifier},user_id.eq.user_default`);
+      }
+
+      const { data: rows, error: formsErr } = await query;
 
       if (rows && rows.length > 0) {
         const formIds = rows.map((r) => r.id);
@@ -168,14 +175,7 @@ export function useForms() {
   }, [fetchForms]);
 
   const createForm = async (partial?: Partial<FormRow>): Promise<string | null> => {
-    const rawSession = typeof window !== 'undefined' ? localStorage.getItem('supabase.auth.token') : null;
-    let userId = 'user_default';
-    if (rawSession) {
-      try {
-        const parsed = JSON.parse(rawSession);
-        if (parsed?.user?.id) userId = parsed.user.id;
-      } catch {}
-    }
+    const userId = getCurrentUserIdentifier();
 
     const newId = crypto.randomUUID();
     const payload = {

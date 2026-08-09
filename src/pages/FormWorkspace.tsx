@@ -13,7 +13,7 @@ import { PublishTab } from '@/pages/Publish';
 import { LanguageSelector } from '@/components/LanguageSelector';
 import type { LanguageOption } from '@/lib/i18n';
 
-import { saveFormToLocalStorage } from '@/lib/data';
+import { saveFormToLocalStorage, getCurrentUserIdentifier } from '@/lib/data';
 
 type TabId = 'schema' | 'workflow' | 'publish';
 
@@ -25,7 +25,7 @@ export function FormWorkspace({
 }: {
   formId: string | null;
   form: FormDoc | null;
-  autoOpenAI: boolean;
+  autoOpenAI?: boolean;
   onBack: () => void;
 }) {
   const { toast } = useToast();
@@ -130,14 +130,7 @@ export function FormWorkspace({
   const ensureFormId = async (): Promise<string | null> => {
     if (activeFormId) return activeFormId;
 
-    const rawSession = typeof window !== 'undefined' ? localStorage.getItem('supabase.auth.token') : null;
-    let userId = 'user_default';
-    if (rawSession) {
-      try {
-        const parsed = JSON.parse(rawSession);
-        if (parsed?.user?.id) userId = parsed.user.id;
-      } catch {}
-    }
+    const userId = getCurrentUserIdentifier();
 
     const generatedId = crypto.randomUUID();
     const slug = shareSlug || `form-${Math.random().toString(36).slice(2, 8)}`;
@@ -176,14 +169,7 @@ export function FormWorkspace({
   };
 
   const writeFields = async (fid: string, currentFields: FormField[], newStatus?: string) => {
-    const rawSession = typeof window !== 'undefined' ? localStorage.getItem('supabase.auth.token') : null;
-    let userId = 'user_default';
-    if (rawSession) {
-      try {
-        const parsed = JSON.parse(rawSession);
-        if (parsed?.user?.id) userId = parsed.user.id;
-      } catch {}
-    }
+    const userId = getCurrentUserIdentifier();
 
     const currentSlug = shareSlug || `form-${fid.slice(0, 8)}`;
     if (!shareSlug) setShareSlug(currentSlug);
@@ -416,7 +402,7 @@ export function FormWorkspace({
             onFieldsChange={setFields}
             onDirty={markDirty}
             onAIGenerated={handleAIGenerated}
-            aiOpen={aiOpen}
+            aiOpen={!!aiOpen}
             onAIClose={() => setAiOpen(false)}
             onAIOpen={() => setAiOpen(true)}
           />

@@ -8,7 +8,17 @@ import {
   apiGetWorkflows, apiUpsertWorkflow
 } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
-import { getAllUserFormsFromLocalStorage, getSubmissionsFromLocalStorage, saveSubmissionToLocalStorage, updateSubmissionInLocalStorage, getCurrentUserIdentifier } from '@/lib/data';
+import {
+  getAllUserFormsFromLocalStorage,
+  getSubmissionsFromLocalStorage,
+  saveSubmissionToLocalStorage,
+  updateSubmissionInLocalStorage,
+  getCurrentUserIdentifier,
+  getTasksFromLocalStorage,
+  saveTaskToLocalStorage,
+  updateTaskInLocalStorage,
+  deleteTaskFromLocalStorage,
+} from '@/lib/data';
 
 export interface FormRow {
   id: string;
@@ -525,48 +535,131 @@ export function useTasks() {
 
   const fetchTasks = useCallback(async () => {
     setLoading(true);
+
+    const localTasks = getTasksFromLocalStorage();
+
     try {
-      const rows = await apiGetTasks();
-      setTasks(
-        rows.map((r: any) => ({
+      const { data: rows } = await supabase.from('tasks').select('*').order('created_at', { ascending: false });
+      if (rows && rows.length > 0) {
+        const mapped: Task[] = rows.map((r: any) => ({
           id: r.id,
           title: r.title,
           type: r.type || 'review',
           form: r.form || 'Form',
+          form_id: r.form_id || '',
+          submission_id: r.submission_id || '',
           assignee: r.assignee || 'You',
           due: r.due || 'Today',
           priority: r.priority || 'medium',
           status: r.status || 'todo',
-        })),
-      );
-    } catch {
-      setTasks([]);
+          description: r.description || '',
+          created_at: r.created_at,
+        }));
+
+        const combined = [...mapped];
+        for (const lt of localTasks) {
+          if (!combined.some((t) => t.id === lt.id)) {
+            combined.push(lt);
+          }
+        }
+        setTasks(combined);
+        setLoading(false);
+        return;
+      }
+    } catch (err) {
+      console.warn('Supabase fetch tasks warning:', err);
     }
+
+    try {
+      const apiRows = await apiGetTasks();
+      if (Array.isArray(apiRows) && apiRows.length > 0) {
+        const mapped: Task[] = apiRows.map((r: any) => ({
+          id: r.id,
+          title: r.title,
+          type: r.type || 'review',
+          form: r.form || 'Form',
+          form_id: r.form_id || '',
+          submission_id: r.submission_id || '',
+          assignee: r.assignee || 'You',
+          due: r.due || 'Today',
+          priority: r.priority || 'medium',
+          status: r.status || 'todo',
+          description: r.description || '',
+          created_at: r.created_at,
+        }));
+        setTasks(mapped);
+        setLoading(false);
+        return;
+      }
+    } catch {}
+
+    setTasks(localTasks);
     setLoading(false);
   }, []);
 
   useEffect(() => {
     fetchTasks();
+    const handler = () => fetchTasks();
+    window.addEventListener('authChange', handler);
+    window.addEventListener('taskChange', handler);
+    window.addEventListener('submissionChange', handler);
+    return () => {
+      window.removeEventListener('authChange', handler);
+      window.removeEventListener('taskChange', handler);
+      window.removeEventListener('submissionChange', handler);
+    };
   }, [fetchTasks]);
 
   const updateTask = async (id: string, patch: Partial<Task>) => {
+    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+    updateTaskInLocalStorage(id, patch);
+
+    try {
+      await supabase.from('tasks').update(patch).eq('id', id);
+    } catch (err) {
+      console.warn('Supabase task update warning:', err);
+    }
+
     try {
       await apiUpdateTask(id, patch);
-      await fetchTasks();
     } catch {}
+
+    window.dispatchEvent(new Event('taskChange'));
+    await fetchTasks();
   };
 
   const createTask = async (task: Omit<Task, 'id'>) => {
+    const created = saveTaskToLocalStorage(task);
+    if (!created) return false;
+
+    try {
+      await supabase.from('tasks').insert(created);
+    } catch (sbErr) {
+      console.warn('Supabase task insert warning:', sbErr);
+    }
+
     try {
       await apiCreateTask(task);
-      await fetchTasks();
-      return true;
-    } catch {
-      return false;
-    }
+    } catch {}
+
+    window.dispatchEvent(new Event('taskChange'));
+    await fetchTasks();
+    return true;
   };
 
-  return { tasks, loading, updateTask, createTask, refresh: fetchTasks };
+  const deleteTask = async (id: string) => {
+    setTasks((prev) => prev.filter((t) => t.id !== id));
+    deleteTaskFromLocalStorage(id);
+
+    try {
+      await supabase.from('tasks').delete().eq('id', id);
+    } catch {}
+
+    window.dispatchEvent(new Event('taskChange'));
+    await fetchTasks();
+  };
+
+  return { tasks, loading, updateTask, createTask, deleteTask, refresh: fetchTasks };
 }
 
 /* ============ Workflows Hook ============ */

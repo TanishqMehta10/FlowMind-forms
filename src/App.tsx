@@ -173,7 +173,7 @@ function Shell() {
             />
           )}
           {route === 'submissions' && <Submissions />}
-          {route === 'tasks' && <TaskCenter />}
+          {route === 'tasks' && <TaskCenter onNavigate={navigate} onOpenForm={handleOpenForm} />}
           {route === 'analytics' && <Analytics />}
           {route === 'settings' && <Settings />}
         </main>

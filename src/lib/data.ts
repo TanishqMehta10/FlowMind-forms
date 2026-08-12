@@ -223,3 +223,100 @@ export function updateSubmissionInLocalStorage(id: string, status: string) {
     console.warn('LocalStorage submission update error:', err);
   }
 }
+
+export function getTasksFromLocalStorage(): any[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem('flowmind_tasks_list');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch (err) {
+    console.warn('LocalStorage tasks read error:', err);
+  }
+
+  const initialTasks = [
+    {
+      id: 'task-101',
+      title: 'Review Student Submissions',
+      type: 'review',
+      form: 'Student Registration Form',
+      assignee: 'Tanishq Mehta',
+      due: 'Today',
+      priority: 'high',
+      status: 'todo',
+      description: 'Review incoming student registration entries and verify division choices and course options.',
+      created_at: new Date().toISOString(),
+    },
+    {
+      id: 'task-102',
+      title: 'Approve Payment Receipts',
+      type: 'approval',
+      form: 'Course Fee Payment Form',
+      assignee: 'FlowMind Team',
+      due: 'Tomorrow',
+      priority: 'medium',
+      status: 'todo',
+      description: 'Check transaction details and issue confirmation receipts for approved payments.',
+      created_at: new Date().toISOString(),
+    },
+  ];
+
+  try {
+    localStorage.setItem('flowmind_tasks_list', JSON.stringify(initialTasks));
+  } catch {}
+
+  return initialTasks;
+}
+
+export function saveTaskToLocalStorage(task: any) {
+  if (typeof window === 'undefined') return;
+  try {
+    const list = getTasksFromLocalStorage();
+    const newTask = {
+      id: task.id || `task-${Math.random().toString(36).slice(2, 8)}`,
+      title: task.title || 'Untitled Task',
+      type: task.type || 'action',
+      form: task.form || 'General Form',
+      form_id: task.form_id || '',
+      submission_id: task.submission_id || '',
+      assignee: task.assignee || 'You',
+      due: task.due || 'Today',
+      priority: task.priority || 'medium',
+      status: task.status || 'todo',
+      description: task.description || '',
+      created_at: new Date().toISOString(),
+    };
+    list.unshift(newTask);
+    localStorage.setItem('flowmind_tasks_list', JSON.stringify(list));
+    return newTask;
+  } catch (err) {
+    console.warn('LocalStorage task save error:', err);
+  }
+}
+
+export function updateTaskInLocalStorage(id: string, patch: Record<string, any>) {
+  if (typeof window === 'undefined') return;
+  try {
+    const list = getTasksFromLocalStorage();
+    const idx = list.findIndex((t: any) => t.id === id);
+    if (idx >= 0) {
+      list[idx] = { ...list[idx], ...patch };
+      localStorage.setItem('flowmind_tasks_list', JSON.stringify(list));
+    }
+  } catch (err) {
+    console.warn('LocalStorage task update error:', err);
+  }
+}
+
+export function deleteTaskFromLocalStorage(id: string) {
+  if (typeof window === 'undefined') return;
+  try {
+    const list = getTasksFromLocalStorage();
+    const filtered = list.filter((t: any) => t.id !== id);
+    localStorage.setItem('flowmind_tasks_list', JSON.stringify(filtered));
+  } catch (err) {
+    console.warn('LocalStorage task delete error:', err);
+  }
+}

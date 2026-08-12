@@ -68,10 +68,14 @@ export interface Task {
   title: string;
   type: 'approval' | 'review' | 'action';
   form: string;
+  form_id?: string;
+  submission_id?: string;
   assignee: string;
   due: string;
   priority: 'low' | 'medium' | 'high';
   status: 'todo' | 'in-progress' | 'done';
+  description?: string;
+  created_at?: string;
 }
 
 export interface CopilotSuggestion {

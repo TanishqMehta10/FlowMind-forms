@@ -1,6 +1,7 @@
-import { Search, Bell, Command, Sparkles, Menu } from 'lucide-react';
+import { Search, Command, Sparkles, Menu } from 'lucide-react';
 import { routeMeta, type RouteId } from '@/lib/nav';
 import { LanguageSelector } from '@/components/LanguageSelector';
+import { NotificationPopover } from '@/components/NotificationPopover';
 import { useTranslation } from 'react-i18next';
 
 export function Topbar({
@@ -46,10 +47,8 @@ export function Topbar({
         <Sparkles className="w-4 h-4" /> <span className="hidden sm:inline">{t('generateWithAI', 'AI Generate')}</span>
       </button>
 
-      <button className="relative clay-sm p-2.5 hover:text-royal-600 transition-colors group shrink-0">
-        <Bell className="w-[18px] h-[18px] text-ink-500 group-hover:text-royal-600" />
-        <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-coral-500 ring-2 ring-white" />
-      </button>
+      {/* Interactive Real-Time Notifications Popover */}
+      <NotificationPopover />
     </header>
   );
 }

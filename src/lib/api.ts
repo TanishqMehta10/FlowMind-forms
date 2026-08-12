@@ -41,15 +41,15 @@ function buildClientSideAIForm(prompt: string): {
   };
 
   // 2. Intelligent Field Extractor
-  // Student Name / Full Name
-  if (/\b(student name|full name|applicant name|candidate name|name)\b/i.test(p)) {
-    const label = pLower.includes('student name') ? 'Student Name' : 'Full Name';
-    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'short-text', label, placeholder: 'Enter full name', required: true, width: 'half' });
+  // Student Name / Full Name / Applicant Name
+  if (/\b(student name|full name|applicant name|candidate name|employee name|patient name|customer name|name|nav|naam)\b/i.test(p)) {
+    const label = pLower.includes('student name') ? 'Student Name' : pLower.includes('employee name') ? 'Employee Name' : pLower.includes('patient name') ? 'Patient Name' : 'Full Name';
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'short-text', label, placeholder: 'Enter name', required: true, width: 'half' });
   }
 
-  // Roll No / Student ID / Registration No
-  if (/\b(roll no|roll number|student id|id number|registration no)\b/i.test(p)) {
-    const label = pLower.includes('roll no') || pLower.includes('roll number') ? 'Roll Number' : 'Student ID';
+  // Roll No / Student ID / Registration No / Transaction ID / Employee ID
+  if (/\b(roll no|roll number|student id|id number|registration no|transaction id|employee id|kramank)\b/i.test(p)) {
+    const label = pLower.includes('roll no') || pLower.includes('roll number') ? 'Roll Number' : pLower.includes('transaction id') ? 'Transaction ID' : pLower.includes('employee id') ? 'Employee ID' : 'Student ID';
     addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'short-text', label, placeholder: 'e.g. 2026-CS-042', required: true, width: 'half' });
   }
 
@@ -66,7 +66,7 @@ function buildClientSideAIForm(prompt: string): {
     addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'radio', label: 'Division', placeholder: '', required: true, width: 'half', options });
   }
 
-  // Course Options (e.g. "Research Methodology or Edge Computing")
+  // Course Options / Multi-Choice Options
   if (/\b(course|subject|module|track|discipline)\b/i.test(p)) {
     let courseOptions = ['Research Methodology', 'Edge Computing'];
     const courseMatch = p.match(/(?:course|subject)\s*(?:option|options|selection|choice|like)?\s*([A-Za-z0-9\s,/\-:]+?)(?:\s+also|\s+include|\s+fields|\.|$)/i);
@@ -79,8 +79,8 @@ function buildClientSideAIForm(prompt: string): {
     addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'radio', label: 'Course Option', placeholder: '', required: true, width: 'half', options: courseOptions });
   }
 
-  // Department / Major
-  if (/\b(department|branch|major)\b/i.test(p) && !seenLabels.has('course option')) {
+  // Department / Major / Branch
+  if (/\b(department|branch|major|vibhag)\b/i.test(p) && !seenLabels.has('course option')) {
     addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'dropdown', label: 'Department', placeholder: 'Select department', required: true, width: 'half', options: ['Computer Science', 'Information Technology', 'Electronics', 'Mechanical', 'Other'] });
   }
 
@@ -90,24 +90,51 @@ function buildClientSideAIForm(prompt: string): {
   }
 
   // Phone Number
-  if (/\b(phone|mobile|contact)\b/i.test(p)) {
+  if (/\b(phone|mobile|contact|sampark)\b/i.test(p)) {
     addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'phone', label: 'Phone Number', placeholder: '+1 (555) 000-0000', required: false, width: 'half' });
   }
 
-  // Date / DOB / Event Date
-  if (/\b(date|dob|date of birth|event date|start date)\b/i.test(p)) {
-    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'date', label: 'Date', placeholder: 'Select date', required: true, width: 'half' });
+  // Age / Number / Amount / Fee / Budget
+  if (/\b(age|amount|fee|price|cost|salary|experience|years|budget|quantity|count)\b/i.test(p)) {
+    const label = pLower.includes('age') ? 'Age' : pLower.includes('amount') || pLower.includes('fee') ? 'Fee Amount' : 'Experience (Years)';
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'number', label, placeholder: '0', required: true, width: 'half' });
   }
 
-  // File / Resume / Document / Report
-  if (/\b(file|pdf|doc|document|resume|cv|report|receipt|attachment)\b/i.test(p)) {
-    const label = pLower.includes('resume') ? 'Resume Upload' : pLower.includes('report') ? 'Project Report PDF' : 'Document Upload';
+  // Date / DOB / Event Date
+  if (/\b(date|dob|date of birth|event date|start date|end date|tarikh)\b/i.test(p)) {
+    const label = pLower.includes('dob') || pLower.includes('birth') ? 'Date of Birth' : pLower.includes('start date') ? 'Start Date' : 'Date';
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'date', label, placeholder: 'Select date', required: true, width: 'half' });
+  }
+
+  // Time
+  if (/\b(time|preferred time|event time|vel)\b/i.test(p)) {
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'time', label: 'Time', placeholder: '', required: false, width: 'half' });
+  }
+
+  // File / Resume / Document / Report / Receipt
+  if (/\b(file|pdf|doc|document|resume|cv|report|receipt|attachment|kagdapatra)\b/i.test(p)) {
+    const label = pLower.includes('resume') ? 'Resume Upload' : pLower.includes('receipt') ? 'Payment Receipt Upload' : pLower.includes('report') ? 'Project Report PDF' : 'Document Upload';
     addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'file', label, placeholder: 'Upload file (PDF, DOCX)', required: false, width: 'half' });
+  }
+
+  // Portfolio / Website / GitHub / LinkedIn
+  if (/\b(portfolio|website|github|linkedin|url|link)\b/i.test(p)) {
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'website', label: 'Portfolio / GitHub Link', placeholder: 'https://', required: false, width: 'half' });
+  }
+
+  // Address / Location
+  if (/\b(address|location|city|street|zip|patta)\b/i.test(p)) {
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'address', label: 'Address', placeholder: 'Street, City, State, Zip', required: true, width: 'full' });
   }
 
   // Rating / Satisfaction
   if (/\b(rating|stars|satisfaction|score)\b/i.test(p)) {
     addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'rating', label: 'Satisfaction Rating', placeholder: '', required: true, width: 'full' });
+  }
+
+  // Signature
+  if (/\b(signature|sign|sahi)\b/i.test(p)) {
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'signature', label: 'Digital Signature', placeholder: '', required: true, width: 'full' });
   }
 
   // Checkbox / Terms
@@ -116,7 +143,7 @@ function buildClientSideAIForm(prompt: string): {
   }
 
   // Comments / Suggestions / Description / Abstract / Notes
-  if (/\b(comments|notes|description|suggestions|feedback|details|abstract)\b/i.test(p)) {
+  if (/\b(comments|notes|description|suggestions|feedback|details|abstract|reason|history|mahiti)\b/i.test(p)) {
     addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'long-text', label: 'Project Description / Notes', placeholder: 'Provide full details here…', required: false, width: 'full' });
   }
 

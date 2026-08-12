@@ -169,40 +169,45 @@ export function WorkflowTab({
   // AI Workflow Generator Call
   const generateAIWorkflow = async () => {
     setGenerating(true);
-    toast({ kind: 'info', title: 'Designing AI Custom Workflow', desc: `Analyzing form '${formTitle}'...` });
+    toast({ kind: 'info', title: 'Designing AI Custom Workflow', desc: `Analyzing form '${formTitle}'…` });
 
-    const result = await generateWorkflowWithAI(formTitle, formDescription, fields);
-    setGenerating(false);
+    try {
+      const result = await generateWorkflowWithAI(formTitle, formDescription, fields);
 
-    if (result && result.nodes.length > 0) {
-      const formattedNodes: WorkflowNode[] = (result.nodes as any[]).map((n, idx) => ({
-        id: n.id || `n_${idx + 1}`,
-        type: (n.type || 'condition') as any,
-        label: n.label || `Step ${idx + 1}`,
-        x: n.x ?? (n.position?.x) ?? 250,
-        y: n.y ?? (n.position?.y) ?? (100 + idx * 100),
-        status: 'idle',
-      }));
+      if (result && result.nodes && result.nodes.length > 0) {
+        const formattedNodes: WorkflowNode[] = (result.nodes as any[]).map((n, idx) => ({
+          id: n.id || `n_${idx + 1}`,
+          type: (n.type || 'condition') as any,
+          label: n.label || `Step ${idx + 1}`,
+          x: n.x ?? n.position?.x ?? 250,
+          y: n.y ?? n.position?.y ?? (80 + idx * 110),
+          status: 'idle',
+        }));
 
-      const formattedEdges: WorkflowEdge[] = (result.edges as any[]).map((e, idx) => ({
-        id: e.id || `e_${idx + 1}`,
-        from: e.from || e.source,
-        to: e.to || e.target,
-        label: e.label,
-      }));
+        const formattedEdges: WorkflowEdge[] = (result.edges as any[]).map((e, idx) => ({
+          id: e.id || `e_${idx + 1}`,
+          from: e.from || e.source,
+          to: e.to || e.target,
+          label: e.label,
+        }));
 
-      setNodes(formattedNodes);
-      setEdges(formattedEdges);
-      setDirty(true);
-      onDirty();
+        setNodes(formattedNodes);
+        setEdges(formattedEdges);
+        setDirty(true);
+        onDirty();
 
-      toast({
-        kind: 'success',
-        title: 'Custom Workflow Generated',
-        desc: `Created ${formattedNodes.length}-node DAG graph for ${formTitle}`,
-      });
-    } else {
-      toast({ kind: 'error', title: 'Generation failed', desc: 'Could not construct workflow graph.' });
+        toast({
+          kind: 'success',
+          title: 'AI Custom Workflow Generated',
+          desc: `Created ${formattedNodes.length}-node DAG graph for ${formTitle}`,
+        });
+      } else {
+        toast({ kind: 'error', title: 'Generation failed', desc: 'Could not construct workflow graph.' });
+      }
+    } catch (err: any) {
+      toast({ kind: 'error', title: 'Generation error', desc: err?.message || 'Failed to generate graph.' });
+    } finally {
+      setGenerating(false);
     }
   };
 

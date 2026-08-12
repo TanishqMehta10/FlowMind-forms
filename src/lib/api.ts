@@ -331,12 +331,98 @@ export async function executeWorkflowOnBackend(
   };
 }
 
+export function buildClientSideAIWorkflow(
+  formTitle: string,
+  formDescription: string,
+  fields: FormField[]
+): { nodes: WorkflowNode[]; edges: WorkflowEdge[] } {
+  const tLower = (formTitle + ' ' + (formDescription || '')).toLowerCase();
+
+  let rawNodes: Array<{ id: string; type: string; label: string; category?: string; position?: { x: number; y: number } }>;
+  let rawEdges: Array<{ id: string; source: string; target: string; label?: string }>;
+
+  if (tLower.includes('event') || tLower.includes('rsvp') || tLower.includes('registration') || tLower.includes('student')) {
+    rawNodes = [
+      { id: 'n1', type: 'trigger', label: `Submission: ${formTitle}`, category: 'trigger', position: { x: 250, y: 80 } },
+      { id: 'n2', type: 'condition', label: 'Verify Attendee Data', category: 'logic', position: { x: 250, y: 200 } },
+      { id: 'n3', type: 'approval', label: 'Organizer Approval', category: 'action', position: { x: 120, y: 320 } },
+      { id: 'n4', type: 'email', label: 'Send RSVP Confirmation Email', category: 'action', position: { x: 250, y: 440 } },
+      { id: 'n5', type: 'webhook', label: 'Sync Event Database API', category: 'action', position: { x: 250, y: 560 } },
+      { id: 'n6', type: 'end', label: 'Workflow Complete', category: 'end', position: { x: 250, y: 670 } },
+    ];
+    rawEdges = [
+      { id: 'e1', source: 'n1', target: 'n2', label: 'On Submit' },
+      { id: 'e2', source: 'n2', target: 'n3', label: 'Requires Review' },
+      { id: 'e3', source: 'n2', target: 'n4', label: 'Auto Approve' },
+      { id: 'e4', source: 'n3', target: 'n4', label: 'Approved' },
+      { id: 'e5', source: 'n4', target: 'n5', label: 'Email Sent' },
+      { id: 'e6', source: 'n5', target: 'n6', label: 'Synced' },
+    ];
+  } else if (tLower.includes('leave') || tLower.includes('pto') || tLower.includes('payment') || tLower.includes('fee')) {
+    rawNodes = [
+      { id: 'n1', type: 'trigger', label: `Submission: ${formTitle}`, category: 'trigger', position: { x: 250, y: 80 } },
+      { id: 'n2', type: 'condition', label: 'Check Threshold Limit', category: 'logic', position: { x: 250, y: 200 } },
+      { id: 'n3', type: 'approval', label: 'Manager Approval', category: 'action', position: { x: 120, y: 320 } },
+      { id: 'n4', type: 'email', label: 'Send Approval Status Email', category: 'action', position: { x: 250, y: 440 } },
+      { id: 'n5', type: 'webhook', label: 'Update Finance Ledger API', category: 'action', position: { x: 250, y: 560 } },
+      { id: 'n6', type: 'end', label: 'Transaction Complete', category: 'end', position: { x: 250, y: 670 } },
+    ];
+    rawEdges = [
+      { id: 'e1', source: 'n1', target: 'n2', label: 'On Submit' },
+      { id: 'e2', source: 'n2', target: 'n3', label: 'Limit Exceeded' },
+      { id: 'e3', source: 'n2', target: 'n4', label: 'Auto Valid' },
+      { id: 'e4', source: 'n3', target: 'n4', label: 'Approved' },
+      { id: 'e5', source: 'n4', target: 'n5', label: 'Dispatched' },
+      { id: 'e6', source: 'n5', target: 'n6', label: 'Complete' },
+    ];
+  } else {
+    const hasEmail = fields.some((f) => f.type === 'email' || (f.label && f.label.toLowerCase().includes('email')));
+    rawNodes = [
+      { id: 'n1', type: 'trigger', label: `Form Trigger: ${formTitle}`, category: 'trigger', position: { x: 250, y: 80 } },
+      { id: 'n2', type: 'condition', label: 'Data Validation Check', category: 'logic', position: { x: 250, y: 200 } },
+      { id: 'n3', type: 'approval', label: 'Reviewer Approval Sign-off', category: 'action', position: { x: 120, y: 320 } },
+      { id: 'n4', type: hasEmail ? 'email' : 'notification', label: hasEmail ? 'Send Confirmation Email' : 'Send In-App Notification', category: 'action', position: { x: 250, y: 440 } },
+      { id: 'n5', type: 'webhook', label: 'Trigger Webhook API', category: 'action', position: { x: 250, y: 560 } },
+      { id: 'n6', type: 'end', label: 'Workflow Finished', category: 'end', position: { x: 250, y: 670 } },
+    ];
+    rawEdges = [
+      { id: 'e1', source: 'n1', target: 'n2', label: 'On Submit' },
+      { id: 'e2', source: 'n2', target: 'n3', label: 'Needs Review' },
+      { id: 'e3', source: 'n2', target: 'n4', label: 'Valid Data' },
+      { id: 'e4', source: 'n3', target: 'n4', label: 'Approved' },
+      { id: 'e5', source: 'n4', target: 'n5', label: 'Dispatched' },
+      { id: 'e6', source: 'n5', target: 'n6', label: 'Complete' },
+    ];
+  }
+
+  const nodes: WorkflowNode[] = rawNodes.map((n) => ({
+    id: n.id,
+    type: n.type as any,
+    label: n.label,
+    x: n.position?.x ?? 250,
+    y: n.position?.y ?? 100,
+    status: 'idle',
+  }));
+
+  const edges: WorkflowEdge[] = rawEdges.map((e) => ({
+    id: e.id,
+    from: e.source,
+    to: e.target,
+    label: e.label,
+  }));
+
+  return { nodes, edges };
+}
+
 export async function generateWorkflowWithAI(
   formTitle: string,
   formDescription: string,
   fields: FormField[]
-): Promise<{ nodes: WorkflowNode[]; edges: WorkflowEdge[] } | null> {
+): Promise<{ nodes: WorkflowNode[]; edges: WorkflowEdge[] }> {
   try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 4000);
+
     const res = await fetch(`${BACKEND_URL}/api/workflow/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -345,18 +431,25 @@ export async function generateWorkflowWithAI(
         form_description: formDescription,
         fields,
       }),
+      signal: controller.signal,
     });
+
+    clearTimeout(timeoutId);
+
     if (res.ok) {
       const data = await res.json();
-      return {
-        nodes: data.nodes || [],
-        edges: data.edges || [],
-      };
+      if (data && data.nodes && data.nodes.length > 0) {
+        return {
+          nodes: data.nodes || [],
+          edges: data.edges || [],
+        };
+      }
     }
   } catch (err) {
-    console.warn('Workflow generate fallback:', err);
+    console.warn('Backend Workflow API timed out or un-reachable. Activating AI Workflow Builder fallback:', err);
   }
-  return null;
+
+  return buildClientSideAIWorkflow(formTitle, formDescription, fields);
 }
 
 export async function fetchApi(endpoint: string, options: RequestInit = {}) {

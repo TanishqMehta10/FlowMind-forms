@@ -15,19 +15,17 @@ function buildClientSideAIForm(prompt: string): {
   
   // 1. Dynamic Title Extraction
   let title = 'Custom AI Form';
-  if (pLower.includes('course enrollment') || pLower.includes('course registration')) {
-    title = 'Course Enrollment Form';
-  } else if (pLower.includes('student registration')) {
-    title = 'Student Registration Form';
-  } else if (pLower.includes('feedback')) {
-    title = 'Customer Feedback Survey';
+  const cleanP = p.replace(/^(create|generate|build|make|design)\s+(a|an|the)?\s*/i, '');
+  const formMatch = cleanP.match(/^(.+?\b(form|survey|application|portal|registration)\b)/i);
+  
+  if (formMatch && formMatch[1] && formMatch[1].trim().length > 3) {
+    title = formMatch[1].trim().replace(/\b\w/g, (c) => c.toUpperCase());
   } else {
-    const titleMatch = p.match(/(?:create|generate|build|make)?\s*(?:a|an)?\s*([A-Za-z0-9\s\-]{3,35}?)\s*(?:form|survey|application|portal|registration)/i);
-    if (titleMatch && titleMatch[1] && titleMatch[1].trim().length > 2) {
-      title = `${titleMatch[1].trim().replace(/\b\w/g, c => c.toUpperCase())} Form`;
+    const beforeWith = cleanP.split(/\s+(with|having|including|for|asking|contains?)\s+/i)[0].trim();
+    if (beforeWith.length > 2 && beforeWith.length < 40) {
+      title = `${beforeWith.replace(/\b\w/g, (c) => c.toUpperCase())} Form`;
     } else {
-      const words = p.split(/\s+/).slice(0, 4);
-      title = words.map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ') + ' Form';
+      title = 'Custom AI Form';
     }
   }
 
@@ -42,28 +40,27 @@ function buildClientSideAIForm(prompt: string): {
     }
   };
 
-  // 2. Parse Specific Named Fields & Context Options from User Prompt
-
+  // 2. Intelligent Field Extractor
   // Student Name / Full Name
   if (/\b(student name|full name|applicant name|candidate name|name)\b/i.test(p)) {
     const label = pLower.includes('student name') ? 'Student Name' : 'Full Name';
-    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'short-text', label, placeholder: 'Enter name', required: true, width: 'half' });
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'short-text', label, placeholder: 'Enter full name', required: true, width: 'half' });
   }
 
-  // Roll No / ID Number
+  // Roll No / Student ID / Registration No
   if (/\b(roll no|roll number|student id|id number|registration no)\b/i.test(p)) {
-    const label = pLower.includes('roll no') ? 'Roll No' : 'Student ID';
+    const label = pLower.includes('roll no') || pLower.includes('roll number') ? 'Roll Number' : 'Student ID';
     addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'short-text', label, placeholder: 'e.g. 2026-CS-042', required: true, width: 'half' });
   }
 
-  // Division A, B, C or Division options
+  // Division (e.g., Division A/B/C or Division A, B, C)
   if (/\b(division|div)\b/i.test(p)) {
     let options = ['Division A', 'Division B', 'Division C'];
-    const divMatch = p.match(/division\s*([a-z\s,/\-]+)/i);
+    const divMatch = p.match(/division\s*([a-z0-9\s,/\-]+)/i);
     if (divMatch && divMatch[1]) {
-      const parts = divMatch[1].split(/[,/\s]+/).map(s => s.trim().toUpperCase()).filter(s => s.length === 1 || s.startsWith('DIV'));
-      if (parts.length > 1) {
-        options = parts.map(o => o.length === 1 ? `Division ${o}` : o);
+      const rawParts = divMatch[1].split(/[,/\s]+/).map((s) => s.trim().toUpperCase()).filter((s) => s.length === 1 || s.startsWith('DIV'));
+      if (rawParts.length > 1) {
+        options = rawParts.map((o) => (o.length === 1 ? `Division ${o}` : o));
       }
     }
     addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'radio', label: 'Division', placeholder: '', required: true, width: 'half', options });
@@ -74,9 +71,9 @@ function buildClientSideAIForm(prompt: string): {
     let courseOptions = ['Research Methodology', 'Edge Computing'];
     const courseMatch = p.match(/(?:course|subject)\s*(?:option|options|selection|choice|like)?\s*([A-Za-z0-9\s,/\-:]+?)(?:\s+also|\s+include|\s+fields|\.|$)/i);
     if (courseMatch && courseMatch[1]) {
-      const parts = courseMatch[1].split(/\s+or\s+|\s*,\s*|\s*\/\s*/i).map(s => s.trim()).filter(s => s.length > 2 && !/also|include|fields|like|student|roll|division/i.test(s));
+      const parts = courseMatch[1].split(/\s+or\s+|\s*,\s*|\s*\/\s*/i).map((s) => s.trim()).filter((s) => s.length > 2 && !/also|include|fields|like|student|roll|division/i.test(s));
       if (parts.length > 1) {
-        courseOptions = parts.map(c => c.replace(/\b\w/g, x => x.toUpperCase()));
+        courseOptions = parts.map((c) => c.replace(/\b\w/g, (x) => x.toUpperCase()));
       }
     }
     addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'radio', label: 'Course Option', placeholder: '', required: true, width: 'half', options: courseOptions });
@@ -97,35 +94,46 @@ function buildClientSideAIForm(prompt: string): {
     addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'phone', label: 'Phone Number', placeholder: '+1 (555) 000-0000', required: false, width: 'half' });
   }
 
-  // Date / DOB
-  if (/\b(date|dob|date of birth)\b/i.test(p)) {
+  // Date / DOB / Event Date
+  if (/\b(date|dob|date of birth|event date|start date)\b/i.test(p)) {
     addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'date', label: 'Date', placeholder: 'Select date', required: true, width: 'half' });
+  }
+
+  // File / Resume / Document / Report
+  if (/\b(file|pdf|doc|document|resume|cv|report|receipt|attachment)\b/i.test(p)) {
+    const label = pLower.includes('resume') ? 'Resume Upload' : pLower.includes('report') ? 'Project Report PDF' : 'Document Upload';
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'file', label, placeholder: 'Upload file (PDF, DOCX)', required: false, width: 'half' });
   }
 
   // Rating / Satisfaction
   if (/\b(rating|stars|satisfaction|score)\b/i.test(p)) {
-    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'rating', label: 'Rating', placeholder: '', required: true, width: 'full' });
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'rating', label: 'Satisfaction Rating', placeholder: '', required: true, width: 'full' });
   }
 
-  // Comments / Suggestions / Description
-  if (/\b(comments|notes|description|suggestions|feedback|details)\b/i.test(p)) {
-    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'long-text', label: 'Additional Comments', placeholder: 'Provide any additional details…', required: false, width: 'full' });
+  // Checkbox / Terms
+  if (/\b(agree|terms|consent|declaration)\b/i.test(p)) {
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'checkbox', label: 'I agree to the terms and conditions', placeholder: '', required: true, width: 'full', options: ['I agree'] });
   }
 
-  // If prompt mentions custom field names not caught above, extract them dynamically
+  // Comments / Suggestions / Description / Abstract / Notes
+  if (/\b(comments|notes|description|suggestions|feedback|details|abstract)\b/i.test(p)) {
+    addField({ id: `f_${Math.random().toString(36).slice(2, 7)}`, type: 'long-text', label: 'Project Description / Notes', placeholder: 'Provide full details here…', required: false, width: 'full' });
+  }
+
+  // Extract any additional field labels mentioned in prompt
   const listParts = p.split(/,|\n|;|and\s+|with\s+|including\s+|also\s+/i);
   for (const part of listParts) {
     const clean = part.replace(/^(create|generate|build|make|form|include|fields?|like|such as|options?|option)\s+/i, '').trim();
     if (clean.length >= 3 && clean.length <= 35 && !/form|generate|create|prompt|please|include|course|enrollment/i.test(clean)) {
-      const label = clean.replace(/\b\w/g, c => c.toUpperCase());
+      const label = clean.replace(/\b\w/g, (c) => c.toUpperCase());
       if (!seenLabels.has(label.toLowerCase()) && fields.length < 10) {
         let ftype: FormField['type'] = 'short-text';
         if (clean.toLowerCase().includes('email')) ftype = 'email';
         else if (clean.toLowerCase().includes('phone') || clean.toLowerCase().includes('mobile')) ftype = 'phone';
         else if (clean.toLowerCase().includes('date')) ftype = 'date';
         else if (clean.toLowerCase().includes('rating')) ftype = 'rating';
-        else if (clean.toLowerCase().includes('file') || clean.toLowerCase().includes('resume')) ftype = 'file';
-        else if (clean.toLowerCase().includes('comment') || clean.toLowerCase().includes('detail')) ftype = 'long-text';
+        else if (clean.toLowerCase().includes('file') || clean.toLowerCase().includes('resume') || clean.toLowerCase().includes('pdf')) ftype = 'file';
+        else if (clean.toLowerCase().includes('comment') || clean.toLowerCase().includes('detail') || clean.toLowerCase().includes('note')) ftype = 'long-text';
 
         addField({
           id: `f_${Math.random().toString(36).slice(2, 7)}`,
@@ -139,7 +147,7 @@ function buildClientSideAIForm(prompt: string): {
     }
   }
 
-  // Default fallback fields if prompt was empty or very short
+  // Default fallback fields if prompt was empty or short
   if (fields.length === 0) {
     addField({ id: `f_1`, type: 'short-text', label: 'Full Name', placeholder: 'Jane Doe', required: true, width: 'half' });
     addField({ id: `f_2`, type: 'email', label: 'Email Address', placeholder: 'name@example.com', required: true, width: 'half' });
@@ -149,7 +157,7 @@ function buildClientSideAIForm(prompt: string): {
   return {
     title,
     description: `Form dynamically generated for: "${p}"`,
-    category: pLower.includes('student') || pLower.includes('course') ? 'Education' : 'General',
+    category: pLower.includes('student') || pLower.includes('course') || pLower.includes('capstone') ? 'Education' : 'General',
     emoji: '🎓',
     color: 'royal',
     fields,

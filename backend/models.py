@@ -324,6 +324,7 @@ class WorkspaceInviteRequest(BaseModel):
 # Workflow DB
 class WorkflowDBModel(BaseModel):
     id: Optional[str] = None
+    user_id: Optional[str] = None
     name: Optional[str] = "Untitled Workflow"
     form_id: Optional[str] = None
     nodes: List[Dict[str, Any]] = []

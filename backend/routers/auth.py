@@ -7,7 +7,8 @@ try:
         ChangePasswordRequest, AuthResponse
     )
     from backend.database import (
-        db_create_user, db_authenticate_user, db_get_user_by_token
+        db_create_user, db_authenticate_user, db_get_user_by_token,
+        get_authenticated_user_id, db_get_user_by_id
     )
 except ImportError:
     from models import (
@@ -16,7 +17,8 @@ except ImportError:
         ChangePasswordRequest, AuthResponse
     )
     from database import (
-        db_create_user, db_authenticate_user, db_get_user_by_token
+        db_create_user, db_authenticate_user, db_get_user_by_token,
+        get_authenticated_user_id, db_get_user_by_id
     )
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -126,19 +128,11 @@ def reset_password(req: ResetPasswordRequest):
     return {"message": "Password successfully reset. Please sign in with your new password."}
 
 @router.get("/me")
-def get_current_user(authorization: Optional[str] = Header(None)):
-    token = authorization.replace("Bearer ", "").strip() if authorization else ""
-    user = db_get_user_by_token(token) if token else None
-    if not user:
-        return {
-            "id": "u_default",
-            "email": "user@flowmind.ai",
-            "full_name": "Tanishq Mehta",
-            "avatar_url": "",
-            "role": "admin",
-            "status": "active",
-        }
-    return user
+def get_current_user(authorization: Optional[str] = Header(None), x_user_id: Optional[str] = Header(None)):
+    uid = get_authenticated_user_id(authorization, x_user_id)
+    if not uid:
+        raise HTTPException(status_code=401, detail="Authentication token required")
+    return db_get_user_by_id(uid)
 
 @router.put("/change-password")
 def change_password(req: ChangePasswordRequest, authorization: Optional[str] = Header(None)):

@@ -1,0 +1,43 @@
+# Git & Version Control
+.git
+.gitignore
+
+# Node & Frontend Build Artifacts
+node_modules
+dist
+dist-ssr
+public
+src
+index.html
+postcss.config.js
+tailwind.config.js
+tsconfig*.json
+vite.config.ts
+
+# Environment Files & Secrets
+.env
+.env.*
+.env.local
+.env.production
+.firebase
+.firebaserc
+
+# Python Virtual Envs & Caches
+.venv
+venv
+env
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache
+
+# IDE & OS Artifacts
+.vscode
+.idea
+.DS_Store
+*.log
+firebase-debug.log
+
+# Temporary & Deployment Configs
+vercel.json

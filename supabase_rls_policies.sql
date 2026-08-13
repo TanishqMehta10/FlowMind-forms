@@ -47,6 +47,8 @@ CREATE POLICY "Allow field modification for form owner" ON public.form_fields
   );
 
 -- 4. SUBMISSIONS Policies (Public Respondents Can Submit, Form Owner Can View)
+ALTER TABLE public.submissions ALTER COLUMN user_id DROP NOT NULL;
+
 DROP POLICY IF EXISTS "Anyone can submit to published forms" ON public.submissions;
 CREATE POLICY "Anyone can submit to published forms" ON public.submissions
   FOR INSERT WITH CHECK (
@@ -60,12 +62,14 @@ CREATE POLICY "Anyone can submit to published forms" ON public.submissions
 DROP POLICY IF EXISTS "Form owner can view and manage submissions" ON public.submissions;
 CREATE POLICY "Form owner can view and manage submissions" ON public.submissions
   FOR ALL USING (
+    (auth.uid() IS NOT NULL AND auth.uid() = user_id) OR
     EXISTS (
       SELECT 1 FROM public.forms
       WHERE forms.id = submissions.form_id
       AND forms.user_id = auth.uid()
     )
   );
+
 
 -- 5. WORKFLOWS Policies (User Access)
 DROP POLICY IF EXISTS "Users can manage own workflows" ON public.workflows;

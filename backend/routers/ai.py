@@ -31,6 +31,7 @@ router = APIRouter(tags=["FlowMind AI & Copilot"])
 # ============ FlowMind AI Core Endpoints ============
 @router.post("/api/v1/ai/generate", response_model=FormResponse)
 @router.post("/api/generate-form", response_model=FormResponse)
+@router.post("/api/forms/generate", response_model=FormResponse)
 def ai_generate_form(req: GenerateFormRequest):
     if not req.prompt.strip():
         raise HTTPException(status_code=400, detail="Prompt text cannot be empty.")
@@ -83,4 +84,21 @@ def generate_qr_code(req: QRCodeRequest, format: str = Query("png", description=
         svg_str = generate_qr_svg_string(req.url, req.title)
         return StreamingResponse(io.BytesIO(svg_str.encode("utf-8")), media_type="image/svg+xml")
     png_bytes = generate_qr_png_bytes(req.url, req.title)
+    return StreamingResponse(io.BytesIO(png_bytes), media_type="image/png")
+
+@router.get("/api/qr/generate")
+def generate_qr_code_get(url: str = Query(..., description="Target Form URL"), title: Optional[str] = Query(None), format: str = Query("png")):
+    if format.lower() == "svg":
+        svg_str = generate_qr_svg_string(url, title)
+        return StreamingResponse(io.BytesIO(svg_str.encode("utf-8")), media_type="image/svg+xml")
+    png_bytes = generate_qr_png_bytes(url, title)
+    return StreamingResponse(io.BytesIO(png_bytes), media_type="image/png")
+
+@router.get("/api/forms/{form_id}/qr")
+def generate_form_qr_get(form_id: str, format: str = Query("png")):
+    target_url = f"https://flowmindforms-fd41c.web.app/#/f/{form_id}"
+    if format.lower() == "svg":
+        svg_str = generate_qr_svg_string(target_url, f"Form {form_id}")
+        return StreamingResponse(io.BytesIO(svg_str.encode("utf-8")), media_type="image/svg+xml")
+    png_bytes = generate_qr_png_bytes(target_url, f"Form {form_id}")
     return StreamingResponse(io.BytesIO(png_bytes), media_type="image/png")

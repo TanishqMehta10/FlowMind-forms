@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Header
 from typing import List, Optional, Dict, Any
 import uuid
 import datetime
@@ -11,7 +11,7 @@ try:
     from backend.database import (
         db_get_forms, db_get_form, db_create_form, db_update_form, db_delete_form,
         db_get_form_fields, db_save_form_fields, db_get_form_versions, db_create_form_version,
-        db_get_conditional_rules, db_save_conditional_rules
+        db_get_conditional_rules, db_save_conditional_rules, get_authenticated_user_id
     )
 except ImportError:
     from models import (
@@ -22,35 +22,43 @@ except ImportError:
     from database import (
         db_get_forms, db_get_form, db_create_form, db_update_form, db_delete_form,
         db_get_form_fields, db_save_form_fields, db_get_form_versions, db_create_form_version,
-        db_get_conditional_rules, db_save_conditional_rules
+        db_get_conditional_rules, db_save_conditional_rules, get_authenticated_user_id
     )
 
 router = APIRouter(tags=["Forms & Fields"])
 
 # ============ Forms Routes ============
 @router.get("/forms", response_model=List[FormModel])
-def list_forms(status: Optional[str] = None):
-    return db_get_forms(status=status)
+def list_forms(status: Optional[str] = None, authorization: Optional[str] = Header(None), x_user_id: Optional[str] = Header(None)):
+    uid = get_authenticated_user_id(authorization, x_user_id)
+    return db_get_forms(user_id=uid, status=status)
 
 @router.get("/forms/search", response_model=List[FormModel])
-def search_forms(q: str = Query("", description="Keyword search")):
-    all_forms = db_get_forms()
+def search_forms(q: str = Query("", description="Keyword search"), authorization: Optional[str] = Header(None), x_user_id: Optional[str] = Header(None)):
+    uid = get_authenticated_user_id(authorization, x_user_id)
+    all_forms = db_get_forms(user_id=uid)
     if not q.strip():
         return all_forms
     kw = q.lower().strip()
     return [f for f in all_forms if kw in f.get("title", "").lower() or kw in f.get("category", "").lower()]
 
 @router.get("/forms/{form_id}")
-def get_form_by_id(form_id: str):
+def get_form_by_id(form_id: str, authorization: Optional[str] = Header(None), x_user_id: Optional[str] = Header(None)):
+    uid = get_authenticated_user_id(authorization, x_user_id)
     form = db_get_form(form_id)
     if not form:
         raise HTTPException(status_code=404, detail="Form not found")
+    if form.get("status") != "published" and uid and form.get("user_id") and form.get("user_id") != uid:
+        raise HTTPException(status_code=403, detail="Access forbidden: Not your form")
     fields = db_get_form_fields(form_id)
     return {"form": form, "fields": fields}
 
 @router.post("/forms", response_model=FormModel)
-def create_new_form(req: FormModel):
+def create_new_form(req: FormModel, authorization: Optional[str] = Header(None), x_user_id: Optional[str] = Header(None)):
+    uid = get_authenticated_user_id(authorization, x_user_id)
     data = req.dict(exclude_unset=True)
+    if uid:
+        data["user_id"] = uid
     created = db_create_form(data)
     if not created:
         raise HTTPException(status_code=400, detail="Failed to create form")

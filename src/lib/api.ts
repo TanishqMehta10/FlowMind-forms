@@ -1,6 +1,7 @@
 import type { FormField, WorkflowNode, WorkflowEdge } from '@/types';
 
-const BACKEND_URL = typeof window !== 'undefined' && window.location.hostname !== 'localhost' ? '' : 'http://localhost:8000';
+const VERCEL_API_BASE = (import.meta.env.VITE_API_BASE_URL as string) || '';
+const BACKEND_URL = VERCEL_API_BASE || (typeof window !== 'undefined' && window.location.hostname !== 'localhost' ? '' : 'http://localhost:8000');
 
 function buildClientSideAIForm(prompt: string): {
   title: string;

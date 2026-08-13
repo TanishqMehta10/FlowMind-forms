@@ -1,8 +1,9 @@
 import io
 import qrcode
 import qrcode.image.svg
+from typing import Optional
 
-def generate_qr_png_bytes(url: str) -> bytes:
+def generate_qr_png_bytes(url: str, title: Optional[str] = None) -> bytes:
     """
     Generates a PNG image of a QR code for the given form URL using the qrcode python library.
     Returns bytes suitable for StreamingResponse or base64 encoding.
@@ -22,7 +23,7 @@ def generate_qr_png_bytes(url: str) -> bytes:
     buf.seek(0)
     return buf.getvalue()
 
-def generate_qr_svg_string(url: str) -> str:
+def generate_qr_svg_string(url: str, title: Optional[str] = None) -> str:
     """
     Generates an SVG vector representation of a QR code for the given form URL.
     """

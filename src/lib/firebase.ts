@@ -3,13 +3,13 @@ import { getAuth, GoogleAuthProvider, RecaptchaVerifier, signInWithPhoneNumber }
 import { getFirestore } from 'firebase/firestore';
 
 const firebaseConfig = {
-  apiKey: "AIzaSyBxga85gxBHw41gjJWU50okAuhuG0i66SU",
-  authDomain: "flowmindai-91fdb.firebaseapp.com",
-  projectId: "flowmindai-91fdb",
-  storageBucket: "flowmindai-91fdb.firebasestorage.app",
-  messagingSenderId: "322915503234",
-  appId: "1:322915503234:web:1544aaf14f50300523f89b",
-  measurementId: "G-PP9DGE9CJF"
+  apiKey: "AIzaSyCoFOq2k4XwEXLWQ35NRhx6A81z63PXf7I",
+  authDomain: "flowmindforms-fd41c.firebaseapp.com",
+  projectId: "flowmindforms-fd41c",
+  storageBucket: "flowmindforms-fd41c.firebasestorage.app",
+  messagingSenderId: "691595843676",
+  appId: "1:691595843676:web:2901817faa0ecb235aee99",
+  measurementId: "G-6YXR65E2V1"
 };
 
 const app = initializeApp(firebaseConfig);

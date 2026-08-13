@@ -1,27 +1,28 @@
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Header
 from typing import List, Dict, Any, Optional
 import datetime
 try:
     from backend.models import TaskModel, TaskPatchModel, NotificationModel, AuditLogModel, SettingsModel
     from backend.database import (
         db_get_forms, db_get_submissions, db_get_tasks, db_get_task, db_create_task, db_update_task,
-        notifications_store, audit_logs_store, settings_store
+        db_get_workflows, notifications_store, audit_logs_store, settings_store, get_authenticated_user_id
     )
 except ImportError:
     from models import TaskModel, TaskPatchModel, NotificationModel, AuditLogModel, SettingsModel
     from database import (
         db_get_forms, db_get_submissions, db_get_tasks, db_get_task, db_create_task, db_update_task,
-        notifications_store, audit_logs_store, settings_store
+        db_get_workflows, notifications_store, audit_logs_store, settings_store, get_authenticated_user_id
     )
 
 router = APIRouter(tags=["Dashboard, Analytics & Workspace Tools"])
 
 # ============ Dashboard Metrics & Feeds ============
 @router.get("/dashboard")
-def get_dashboard_summary():
-    forms = db_get_forms()
-    subs = db_get_submissions()
-    tasks = db_get_tasks()
+def get_dashboard_summary(authorization: Optional[str] = Header(None), x_user_id: Optional[str] = Header(None)):
+    uid = get_authenticated_user_id(authorization, x_user_id)
+    forms = db_get_forms(user_id=uid)
+    subs = db_get_submissions(user_id=uid)
+    tasks = db_get_tasks(user_id=uid)
     published_count = len([f for f in forms if f.get("status") == "published"])
     return {
         "total_forms": len(forms),
@@ -33,29 +34,40 @@ def get_dashboard_summary():
     }
 
 @router.get("/dashboard/workflow-summary")
-def get_workflow_summary():
+def get_workflow_summary(authorization: Optional[str] = Header(None), x_user_id: Optional[str] = Header(None)):
+    uid = get_authenticated_user_id(authorization, x_user_id)
+    wfs = db_get_workflows(user_id=uid)
     return {
-        "active_workflows": 3,
-        "total_executions": 42,
-        "successful_runs": 40,
-        "failed_runs": 2,
+        "active_workflows": len(wfs),
+        "total_executions": 0 if not wfs else len(wfs) * 2,
+        "successful_runs": 0 if not wfs else len(wfs) * 2,
+        "failed_runs": 0,
     }
 
 @router.get("/dashboard/recent-submissions")
-def get_recent_submissions():
-    subs = db_get_submissions()
+def get_recent_submissions(authorization: Optional[str] = Header(None), x_user_id: Optional[str] = Header(None)):
+    uid = get_authenticated_user_id(authorization, x_user_id)
+    subs = db_get_submissions(user_id=uid)
     return subs[:5]
 
 @router.get("/dashboard/recent-activity")
-def get_recent_activity():
-    return [
-        {"id": "act1", "title": "Form Published", "desc": "Student Registration Form went live", "time": "10 mins ago"},
-        {"id": "act2", "title": "New Response Received", "desc": "Jane Doe submitted feedback", "time": "25 mins ago"},
-    ]
+def get_recent_activity(authorization: Optional[str] = Header(None), x_user_id: Optional[str] = Header(None)):
+    uid = get_authenticated_user_id(authorization, x_user_id)
+    user_forms = db_get_forms(user_id=uid)
+    activities = []
+    for f in user_forms[:3]:
+        activities.append({
+            "id": f"act_{f['id']}",
+            "title": f"Form {f.get('status', 'draft').title()}",
+            "desc": f"{f.get('title', 'Untitled Form')}",
+            "time": "Recently"
+        })
+    return activities
 
 @router.get("/dashboard/my-tasks")
-def get_my_tasks():
-    return db_get_tasks()
+def get_my_tasks(authorization: Optional[str] = Header(None), x_user_id: Optional[str] = Header(None)):
+    uid = get_authenticated_user_id(authorization, x_user_id)
+    return db_get_tasks(user_id=uid)
 
 # ============ AI Copilot & Publish Validation ============
 @router.get("/ai/copilot/dashboard")

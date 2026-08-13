@@ -38,14 +38,33 @@ app = FastAPI(
     version="2.0.0",
 )
 
-# CORS middleware enabling cross-origin requests from Vite frontend
+# CORS middleware enabling cross-origin requests with explicit origin validation
+default_origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:4173",
+    "http://localhost:3000",
+    "https://flowmindforms-fd41c.web.app",
+    "https://flowmindforms-fd41c.firebaseapp.com",
+    "https://flowmindforms.web.app",
+    "https://flowmindforms.firebaseapp.com",
+    "https://flowmind-forms.web.app",
+    "https://flowmind-forms.firebaseapp.com",
+    "https://flowmindai-91fdb.web.app",
+    "https://flowmindai-91fdb.firebaseapp.com",
+]
+
+env_cors = os.getenv("CORS_ORIGINS") or os.getenv("ALLOWED_ORIGINS")
+allowed_origins = [o.strip() for o in env_cors.split(",") if o.strip()] if env_cors else default_origins
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 # Mount all 11 modular APIRouters covering all 25 endpoint categories (with /api dual-mount for complete compatibility)
 app.include_router(auth.router)

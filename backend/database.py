@@ -1,6 +1,7 @@
 import os
 import uuid
 import datetime
+import jwt
 from typing import Dict, Any, List, Optional
 from dotenv import load_dotenv, find_dotenv
 
@@ -52,14 +53,8 @@ forms_store: Dict[str, Dict[str, Any]] = {}
 form_fields_store: Dict[str, List[Dict[str, Any]]] = {}
 form_versions_store: Dict[str, List[Dict[str, Any]]] = {}
 conditional_rules_store: Dict[str, List[Dict[str, Any]]] = {}
-notifications_store: List[Dict[str, Any]] = [
-    {"id": "n1", "title": "Welcome to FlowMind AI", "message": "Your FastAPI REST API backend with Firestore is active.", "read": False, "created_at": "2026-08-05T12:00:00Z"},
-    {"id": "n2", "title": "System Update", "message": "IndicTrans2 Multilingual translation module is ready.", "read": False, "created_at": "2026-08-05T12:30:00Z"},
-]
-audit_logs_store: List[Dict[str, Any]] = [
-    {"id": "a1", "action": "CREATE_FORM", "resource": "Forms", "user": "Admin", "timestamp": "2026-08-05T10:00:00Z"},
-    {"id": "a2", "action": "PUBLISH_FORM", "resource": "Publish Engine", "user": "Admin", "timestamp": "2026-08-05T11:15:00Z"},
-]
+notifications_store: List[Dict[str, Any]] = []
+audit_logs_store: List[Dict[str, Any]] = []
 settings_store: Dict[str, Any] = {
     "organization_name": "FlowMind AI Labs",
     "support_email": "support@flowmind.ai",
@@ -78,10 +73,7 @@ permissions_store: Dict[str, List[str]] = {
     "r_editor": ["forms:create", "forms:edit"],
     "r_viewer": ["forms:read", "submissions:read"],
 }
-workspace_members: List[Dict[str, Any]] = [
-    {"id": "m1", "name": "Tanishq Mehta", "email": "admin@flowmind.ai", "role": "Admin"},
-    {"id": "m2", "name": "FlowMind AI Team", "email": "team@flowmind.ai", "role": "Editor"},
-]
+workspace_members: List[Dict[str, Any]] = []
 submissions_store: List[Dict[str, Any]] = []
 
 def get_db_client() -> Any:
@@ -128,8 +120,8 @@ def db_create_user(email: str, password: str, full_name: Optional[str] = None) -
             print(f"Firestore db_create_user warning: {e}")
     return {
         "user": user_data,
-        "access_token": f"token_{user_id[:8]}",
-        "refresh_token": f"refresh_{user_id[:8]}",
+        "access_token": f"token_{user_id}",
+        "refresh_token": f"refresh_{user_id}",
     }
 
 def db_authenticate_user(email: str, password: str) -> Optional[Dict[str, Any]]:
@@ -143,8 +135,8 @@ def db_authenticate_user(email: str, password: str) -> Optional[Dict[str, Any]]:
                     return None
                 return {
                     "user": u,
-                    "access_token": f"token_{u.get('id', 'u_1')[:8]}",
-                    "refresh_token": f"refresh_{u.get('id', 'u_1')[:8]}",
+                    "access_token": f"token_{u.get('id', 'u_1')}",
+                    "refresh_token": f"refresh_{u.get('id', 'u_1')}",
                 }
         except Exception as e:
             print(f"Firestore db_authenticate_user warning: {e}")
@@ -170,15 +162,35 @@ def db_authenticate_user(email: str, password: str) -> Optional[Dict[str, Any]]:
 
     return None
 
+def get_authenticated_user_id(authorization: Optional[str] = None, x_user_id: Optional[str] = None) -> Optional[str]:
+    token = ""
+    if authorization:
+        token = authorization.replace("Bearer ", "").strip()
+
+    if token:
+        try:
+            if token.startswith("token_"):
+                parts = token.split("token_")
+                if len(parts) > 1 and parts[1]:
+                    return parts[1]
+            unverified_claims = jwt.decode(token, options={"verify_signature": False})
+            uid = unverified_claims.get("sub") or unverified_claims.get("uid") or unverified_claims.get("user_id")
+            if uid:
+                return str(uid)
+        except Exception:
+            pass
+        return None
+
+    if x_user_id and x_user_id.strip():
+        return x_user_id.strip()
+
+    return None
+
 def db_get_user_by_token(token: str) -> Optional[Dict[str, Any]]:
-    return {
-        "id": "u_default",
-        "email": "user@flowmind.ai",
-        "full_name": "Workspace User",
-        "avatar_url": "",
-        "role": "user",
-        "created_at": datetime.datetime.utcnow().isoformat(),
-    }
+    uid = get_authenticated_user_id(authorization=f"Bearer {token}" if token else None)
+    if not uid:
+        return None
+    return db_get_user_by_id(uid)
 
 def db_get_user_by_id(user_id: str) -> Optional[Dict[str, Any]]:
     if firestore_db:
@@ -240,6 +252,8 @@ def db_get_forms(user_id: Optional[str] = None, status: Optional[str] = None) ->
         if fid not in all_forms_map:
             if status and status != "all" and f.get("status") != status:
                 continue
+            if user_id and f.get("user_id") and f.get("user_id") != user_id:
+                continue
             all_forms_map[fid] = f
 
     return list(all_forms_map.values())
@@ -286,12 +300,8 @@ def db_get_form(form_id: str) -> Optional[Dict[str, Any]]:
 def db_create_form(data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     if not data.get("id") or not is_valid_uuid(data.get("id")):
         data["id"] = str(uuid.uuid4())
-    if not data.get("user_id") or not is_valid_uuid(data.get("user_id")):
-        valid_uid = get_any_valid_user_id()
-        if valid_uid:
-            data["user_id"] = valid_uid
-        elif "user_id" in data and not data["user_id"]:
-            del data["user_id"]
+    if not data.get("user_id"):
+        data["user_id"] = str(uuid.uuid4())
     data["created_at"] = data.get("created_at") or datetime.datetime.utcnow().isoformat()
     data["updated_at"] = data.get("updated_at") or datetime.datetime.utcnow().isoformat()
     forms_store[data["id"]] = data
@@ -494,7 +504,13 @@ def db_get_submissions(form_id: Optional[str] = None, user_id: Optional[str] = N
         f = db_get_form(form_id)
         if f and f.get("id"):
             real_id = f["id"]
-        return [s for s in all_subs if s.get("form_id") == real_id or s.get("form_id") == form_id]
+        all_subs = [s for s in all_subs if s.get("form_id") == real_id or s.get("form_id") == form_id]
+
+    if user_id:
+        user_forms = db_get_forms(user_id=user_id)
+        user_form_ids = set([f["id"] for f in user_forms] + [f.get("share_slug") for f in user_forms if f.get("share_slug")])
+        all_subs = [s for s in all_subs if s.get("form_id") in user_form_ids or (s.get("user_id") and s.get("user_id") == user_id)]
+
     return all_subs
 
 def db_get_submission(sub_id: str) -> Optional[Dict[str, Any]]:
@@ -558,31 +574,33 @@ def db_update_submission_status(sub_id: str, status: str) -> bool:
     return True
 
 # ============ Tasks DB Operations ============
-mock_tasks_store: List[Dict[str, Any]] = [
-    {"id": "t1", "title": "Review Student Submissions", "type": "review", "form": "Student Registration Form", "assignee": "Tanishq Mehta", "due": "Today", "priority": "high", "status": "todo"},
-    {"id": "t2", "title": "Approve Payment Receipts", "type": "approval", "form": "Course Fee Payment Form", "assignee": "FlowMind Team", "due": "Tomorrow", "priority": "medium", "status": "todo"},
-]
+tasks_store: List[Dict[str, Any]] = []
 
 def db_get_tasks(user_id: Optional[str] = None) -> List[Dict[str, Any]]:
     if firestore_db:
         try:
-            docs = firestore_db.collection("tasks").get()
+            query = firestore_db.collection("tasks")
+            if user_id:
+                query = query.where("user_id", "==", user_id)
+            docs = query.get()
             if docs:
                 return [d.to_dict() for d in docs]
         except Exception:
             pass
-    return mock_tasks_store
+    if user_id:
+        return [t for t in tasks_store if t.get("user_id") == user_id]
+    return tasks_store
 
 def db_get_task(task_id: str) -> Optional[Dict[str, Any]]:
-    for t in mock_tasks_store:
+    for t in tasks_store:
         if t["id"] == task_id:
             return t
     return None
 
 def db_create_task(data: Dict[str, Any]) -> Dict[str, Any]:
     if not data.get("id"):
-        data["id"] = f"t_{len(mock_tasks_store)+1}"
-    mock_tasks_store.append(data)
+        data["id"] = f"t_{len(tasks_store)+1}"
+    tasks_store.append(data)
     if firestore_db:
         try:
             firestore_db.collection("tasks").document(data["id"]).set(data)
@@ -591,7 +609,7 @@ def db_create_task(data: Dict[str, Any]) -> Dict[str, Any]:
     return data
 
 def db_update_task(task_id: str, patch: Dict[str, Any]) -> bool:
-    for t in mock_tasks_store:
+    for t in tasks_store:
         if t["id"] == task_id:
             t.update(patch)
             if firestore_db:
@@ -605,30 +623,42 @@ def db_update_task(task_id: str, patch: Dict[str, Any]) -> bool:
 # ============ Workflows DB Operations ============
 workflows_store: Dict[str, Dict[str, Any]] = {}
 
-def db_get_workflow(form_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
+def db_get_workflow(form_id: Optional[str] = None, user_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
     if firestore_db:
         try:
             if form_id:
                 doc = firestore_db.collection("workflows").document(form_id).get()
                 if doc.exists:
-                    return doc.to_dict()
+                    w = doc.to_dict()
+                    if not user_id or w.get("user_id") == user_id:
+                        return w
         except Exception:
             pass
 
     if form_id and form_id in workflows_store:
-        return workflows_store[form_id]
-    if workflows_store:
-        return list(workflows_store.values())[0]
+        w = workflows_store[form_id]
+        if not user_id or w.get("user_id") == user_id:
+            return w
+
+    if user_id:
+        user_wfs = [w for w in workflows_store.values() if w.get("user_id") == user_id]
+        return user_wfs[0] if user_wfs else None
+
     return None
 
 def db_get_workflows(user_id: Optional[str] = None) -> List[Dict[str, Any]]:
     if firestore_db:
         try:
-            docs = firestore_db.collection("workflows").get()
+            query = firestore_db.collection("workflows")
+            if user_id:
+                query = query.where("user_id", "==", user_id)
+            docs = query.get()
             if docs:
                 return [d.to_dict() for d in docs]
         except Exception:
             pass
+    if user_id:
+        return [w for w in workflows_store.values() if w.get("user_id") == user_id]
     return list(workflows_store.values())
 
 def db_save_workflow(data: Dict[str, Any]) -> Optional[Dict[str, Any]]:

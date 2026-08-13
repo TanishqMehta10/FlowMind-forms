@@ -97,7 +97,7 @@ def generate_form_with_langchain(prompt_text: str, target_language: Optional[str
                     target_language,
                 )
 
-            return result
+            return _post_process_and_repair_form_schema(result, prompt_text)
         except Exception as err:
             print(f"LangChain Groq generation warning: {err}. Using intelligent prompt field extractor.")
 
@@ -257,7 +257,7 @@ def _smart_prompt_field_extractor(prompt_text: str, target_language: Optional[st
         res_schema["description"] = translated_res["description"]
         res_schema["fields"] = translated_res["fields"]
 
-    return res_schema
+    return _post_process_and_repair_form_schema(res_schema, prompt_text)
 
 
 def autocorrect_form_with_langchain(title: str, description: str, fields: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -496,4 +496,126 @@ def translate_form_schema_with_indictrans2(
         "fields": translated_fields,
         "target_language": target_tag,
     }
+
+
+def _post_process_and_repair_form_schema(schema: Dict[str, Any], prompt_text: str) -> Dict[str, Any]:
+    if "fields" not in schema or not isinstance(schema["fields"], list):
+        schema["fields"] = []
+
+    fields = schema["fields"]
+    p_lower = prompt_text.lower()
+
+    entity_checks = [
+        (
+            [r"\b(work email|college email|student email|university email|email address|email|e-mail)\b"],
+            "Email Address", "email", "name@example.com", True, "half", None
+        ),
+        (
+            [r"\b(phone number|mobile number|contact number|phone|mobile|sampark)\b"],
+            "Phone Number", "phone", "+1 (555) 000-0000", True, "half", None
+        ),
+        (
+            [r"\b(date of birth|birth date|dob)\b"],
+            "Date of Birth", "date", "", True, "half", None
+        ),
+        (
+            [r"\b(gender|sex)\b"],
+            "Gender", "dropdown", "Select gender", True, "half", ["Male", "Female", "Non-binary", "Prefer not to say"]
+        ),
+        (
+            [r"\b(department|branch|discipline|vibhag)\b"],
+            "Department", "dropdown", "Select department", True, "half", ["Computer Science", "Electrical Engineering", "Mechanical", "Civil", "Business"]
+        ),
+        (
+            [r"\b(resume|cv|document|attachment)\b"],
+            "Resume / Document Upload", "file", "", True, "half", None
+        ),
+        (
+            [r"\b(rating|satisfaction)\b"],
+            "Satisfaction Rating", "rating", "", True, "full", None
+        ),
+        (
+            [r"\b(terms and conditions|terms|acceptance of terms)\b"],
+            "Terms & Conditions", "checkbox", "", True, "full", None
+        ),
+        (
+            [r"\b(full name|student name|applicant name|nav|naam)\b", r"\bname\b"],
+            "Full Name", "short-text", "Enter full name", True, "half", None
+        ),
+        (
+            [r"\b(street address|residential address|home address|address|location|patta)\b"],
+            "Address", "address", "Street, City, Zip", True, "full", None
+        ),
+    ]
+
+    for patterns, default_label, default_type, default_placeholder, req, width, opts in entity_checks:
+        is_requested = any(re.search(pat, p_lower) for pat in patterns)
+        if is_requested:
+            matched_field = None
+            for f in fields:
+                lbl = f.get("label", "").lower()
+                ftype = f.get("type", "").lower()
+                # Skip if already assigned email
+                if default_type == "address" and "email" in lbl:
+                    continue
+                if any(re.search(pat, lbl) for pat in patterns) or lbl == default_label.lower() or ftype == default_type:
+                    matched_field = f
+                    break
+            
+            if matched_field:
+                matched_field["type"] = default_type
+                if opts and "options" not in matched_field:
+                    matched_field["options"] = opts
+            else:
+                new_f = {
+                    "id": f"f_{uuid.uuid4().hex[:8]}",
+                    "type": default_type,
+                    "label": default_label,
+                    "placeholder": default_placeholder,
+                    "description": "",
+                    "required": req,
+                    "width": width,
+                }
+                if opts:
+                    new_f["options"] = opts
+                if default_type == "checkbox":
+                    new_f["label"] = "I accept the Terms and Conditions"
+                fields.append(new_f)
+
+    valid_types = {
+        'short-text', 'long-text', 'email', 'phone', 'number', 'date', 'time', 'file', 'checkbox',
+        'radio', 'dropdown', 'multi-select', 'signature', 'rating', 'address', 'website', 'currency', 'otp', 'section', 'divider', 'heading'
+    }
+    seen_ids = set()
+    for f in fields:
+        if "id" not in f or not f["id"] or f["id"] in seen_ids:
+            f["id"] = f"f_{uuid.uuid4().hex[:8]}"
+        seen_ids.add(f["id"])
+
+        lbl_lower = f.get("label", "").lower()
+        if "email" in lbl_lower or "e-mail" in lbl_lower:
+            f["type"] = "email"
+
+        if f.get("type") not in valid_types:
+            if "email" in lbl_lower:
+                f["type"] = "email"
+            elif "phone" in lbl_lower or "mobile" in lbl_lower:
+                f["type"] = "phone"
+            elif "date" in lbl_lower or "birth" in lbl_lower or "dob" in lbl_lower:
+                f["type"] = "date"
+            elif "file" in lbl_lower or "resume" in lbl_lower or "cv" in lbl_lower:
+                f["type"] = "file"
+            elif "address" in lbl_lower:
+                f["type"] = "address"
+            elif "rating" in lbl_lower:
+                f["type"] = "rating"
+            elif "terms" in lbl_lower or "agree" in lbl_lower:
+                f["type"] = "checkbox"
+            elif f.get("options"):
+                f["type"] = "dropdown"
+            else:
+                f["type"] = "short-text"
+
+    schema["fields"] = fields
+    return schema
 

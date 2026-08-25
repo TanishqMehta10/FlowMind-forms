@@ -75,7 +75,7 @@ def get_ai_copilot_dashboard():
     return {
         "insights": [
             {"title": "Optimal Form Length", "score": 95, "recommendation": "Your 4-field registration form has a 92% completion rate."},
-            {"title": "IndicTrans2 Multilingual Active", "score": 100, "recommendation": "Forms are ready for 1-click translation across 11 languages."},
+            {"title": "IndicTrans2 Multilingual Active", "score": 100, "recommendation": "Forms are ready for 1-click translation across 22+ Indian & global languages."},
         ]
     }
 

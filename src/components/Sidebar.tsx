@@ -90,9 +90,13 @@ export function Sidebar({
       </nav>
 
       <div className="clay p-3.5 flex items-center gap-3">
-        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-coral-400 flex items-center justify-center text-white font-bold text-sm shrink-0">
-          {initials}
-        </div>
+        {user?.avatar_url ? (
+          <img src={user.avatar_url} alt={name} className="w-9 h-9 rounded-xl object-cover shrink-0 border border-white/40 shadow-sm" />
+        ) : (
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-coral-400 flex items-center justify-center text-white font-bold text-sm shrink-0">
+            {initials}
+          </div>
+        )}
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold text-ink-900 truncate">{name}</p>
           <p className="text-[11px] text-ink-400 truncate">{email}</p>

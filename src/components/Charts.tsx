@@ -65,25 +65,58 @@ export function Donut({ segments, size = 140, thickness = 16 }: { segments: { va
   );
 }
 
-export function BarChart({ data, color = '#6366F1', height = 160 }: { data: { label: string; value: number }[]; color?: string; height?: number }) {
-  const max = Math.max(...data.map((d) => d.value)) || 1;
+export function BarChart({
+  data,
+  color = '#6366F1',
+  height = 180,
+  showCount = true,
+}: {
+  data: { label: string; value: number }[];
+  color?: string;
+  height?: number;
+  showCount?: boolean;
+}) {
+  const maxVal = Math.max(...data.map((d) => d.value), 0);
+  const maxScale = Math.max(maxVal, 4);
+
   return (
-    <div className="flex items-end gap-2" style={{ height }}>
-      {data.map((d, i) => (
-        <div key={i} className="flex-1 flex flex-col items-center gap-2 group">
-          <div className="w-full flex-1 flex items-end">
-            <div
-              className="w-full rounded-t-lg transition-all duration-700 ease-spring group-hover:opacity-80 relative"
-              style={{ height: `${(d.value / max) * 100}%`, background: color, minHeight: 4 }}
-            >
-              <div className="absolute -top-7 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity text-[10px] font-semibold text-ink-700 bg-white px-1.5 py-0.5 rounded-md shadow-clay-sm whitespace-nowrap">
-                {d.value}
+    <div className="flex items-end gap-2.5 pt-8 pb-2" style={{ height }}>
+      {data.map((d, i) => {
+        const heightPct = d.value > 0 ? Math.min(100, Math.max(14, (d.value / maxScale) * 100)) : 6;
+        const isMax = d.value === maxVal && d.value > 0;
+
+        return (
+          <div key={i} className="flex-1 flex flex-col items-center gap-2 group h-full justify-end">
+            <div className="w-full flex-1 flex items-end justify-center relative">
+              <div
+                className={`w-full max-w-[48px] rounded-t-xl transition-all duration-500 ease-spring relative group-hover:brightness-110 ${
+                  isMax
+                    ? 'bg-gradient-to-t from-royal-600 via-royal-500 to-accent-500 shadow-clay-sm'
+                    : d.value > 0
+                    ? 'bg-gradient-to-t from-royal-500/90 to-royal-400'
+                    : 'bg-ink-300/20'
+                }`}
+                style={{ height: `${heightPct}%`, minHeight: '6px' }}
+              >
+                {showCount && (
+                  <div
+                    className={`absolute -top-7 left-1/2 -translate-x-1/2 text-[11px] font-extrabold px-2 py-0.5 rounded-md shadow-clay-xs border whitespace-nowrap z-10 transition-transform group-hover:scale-110 ${
+                      isMax
+                        ? 'bg-royal-600 text-white border-royal-400'
+                        : d.value > 0
+                        ? 'bg-white text-ink-900 border-ink-300/30'
+                        : 'bg-white/80 text-ink-400 border-ink-200/20'
+                    }`}
+                  >
+                    {d.value}
+                  </div>
+                )}
               </div>
             </div>
+            <span className="text-[11px] font-bold text-ink-600 tracking-wider">{d.label}</span>
           </div>
-          <span className="text-[10px] font-medium text-ink-400">{d.label}</span>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

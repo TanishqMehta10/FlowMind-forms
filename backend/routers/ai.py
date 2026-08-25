@@ -78,6 +78,17 @@ def translate_form_schema(req: TranslateFormSchemaRequest):
     return res
 
 # ============ Vector QR Code Endpoints ============
+@router.post("/api/qr-code")
+def generate_qr_code_json(req: QRCodeRequest):
+    png_bytes = generate_qr_png_bytes(req.url, req.title)
+    base64_png = base64.b64encode(png_bytes).decode("utf-8")
+    svg_str = generate_qr_svg_string(req.url, req.title)
+    return {
+        "png_data_url": f"data:image/png;base64,{base64_png}",
+        "svg": svg_str,
+        "url": req.url
+    }
+
 @router.post("/api/qr/generate")
 def generate_qr_code(req: QRCodeRequest, format: str = Query("png", description="png or svg")):
     if format.lower() == "svg":

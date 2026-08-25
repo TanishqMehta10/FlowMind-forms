@@ -233,7 +233,9 @@ def db_get_forms(user_id: Optional[str] = None, status: Optional[str] = None) ->
     if supabase_client:
         try:
             q = supabase_client.table("forms").select("*").order("updated_at", desc=True)
-            if user_id:
+            if user_id and user_id != 'user_default':
+                q = q.or_(f"user_id.eq.{user_id},user_id.eq.user_default")
+            elif user_id:
                 q = q.eq("user_id", user_id)
             if status and status != "all":
                 q = q.eq("status", status)

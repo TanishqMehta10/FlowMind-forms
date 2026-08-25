@@ -46,16 +46,23 @@ def _get_groq_llm():
     api_key = os.getenv("GROQ_API_KEY", "").strip()
     if not api_key or not LANGCHAIN_GROQ_AVAILABLE:
         return None
-    try:
-        return ChatGroq(
-            groq_api_key=api_key,
-            model_name="llama-3.3-70b-versatile",
-            temperature=0.3,
-            max_tokens=2048,
-        )
-    except Exception as e:
-        print(f"ChatGroq workflow LLM warning: {e}")
-        return None
+    models_to_try = [
+        "openai/gpt-oss-120b",
+        "groq/compound",
+        "qwen/qwen3.6-27b",
+        "openai/gpt-oss-20b",
+    ]
+    for m in models_to_try:
+        try:
+            return ChatGroq(
+                groq_api_key=api_key,
+                model_name=m,
+                temperature=0.2,
+                max_tokens=2048,
+            )
+        except Exception as e:
+            print(f"ChatGroq workflow LLM note ({m}): {e}")
+    return None
 
 
 def validate_workflow(req: ValidateWorkflowRequest) -> ValidateWorkflowResponse:

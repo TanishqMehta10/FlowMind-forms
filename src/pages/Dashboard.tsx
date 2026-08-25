@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import {
   FileText, Inbox, CheckSquare, TrendingUp, ArrowUpRight, ArrowDownRight,
   Sparkles, Zap, Clock, Plus, ArrowRight, ShieldCheck, Activity, CheckCircle2,
@@ -11,6 +11,7 @@ import type { RouteId } from '@/lib/nav';
 import type { FormDoc } from '@/types';
 import { useAuth } from '@/lib/auth';
 import { useTranslation } from 'react-i18next';
+import { formatDateRealtime } from '@/lib/data';
 
 const colorMap: Record<string, string> = {
   royal: '#6366F1', accent: '#8B5CF6', emerald: '#10B981', amber: '#F59E0B', coral: '#EF4444',
@@ -26,7 +27,121 @@ export function Dashboard({
   const { t } = useTranslation();
   const { user } = useAuth();
   const { stats, loading } = useStats();
-  const [timeRange, setTimeRange] = useState<'7d' | '30d' | 'all'>('7d');
+  const [timeRange, setTimeRange] = useState<'7d' | '30d' | 'year'>('7d');
+
+  const email = user?.email ?? 'user@flowmind.ai';
+  const name = user?.full_name || email.split('@')[0];
+  const safeForms = stats?.forms || [];
+  const safeRecentSubs = stats?.recentSubs || [];
+
+  // Helper function to safely parse dates, including relative strings like 'just now'
+  const parseDateSafely = (val: any): Date => {
+    if (!val) return new Date();
+    if (typeof val === 'string') {
+      const l = val.toLowerCase().trim();
+      if (l === 'just now' || l === 'recently' || l === 'today' || l.includes('second') || l.includes('minute') || l.includes('hour')) {
+        return new Date();
+      }
+    }
+    const d = new Date(val);
+    return isNaN(d.getTime()) ? new Date() : d;
+  };
+
+  // Dynamic Real-Time Submission Trends & Activity Data Calculation based on selected timeRange ('7d' | '30d' | 'year')
+  const chartData = useMemo(() => {
+    const now = new Date();
+
+    if (timeRange === '7d') {
+      const daysOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const dayCounts: Record<string, number> = { Mon: 0, Tue: 0, Wed: 0, Thu: 0, Fri: 0, Sat: 0, Sun: 0 };
+      const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+      safeRecentSubs.forEach((sub) => {
+        if (sub) {
+          const d = parseDateSafely(sub.submittedAt || (sub as any).created_at);
+          if (d >= sevenDaysAgo) {
+            const dayName = daysOfWeek[d.getDay()];
+            dayCounts[dayName] = (dayCounts[dayName] || 0) + 1;
+          }
+        }
+      });
+
+      safeForms.forEach((f) => {
+        if (f) {
+          const d = parseDateSafely(f.updatedAt || (f as any).created_at);
+          if (d >= sevenDaysAgo) {
+            const dayName = daysOfWeek[d.getDay()];
+            dayCounts[dayName] = (dayCounts[dayName] || 0) + 1;
+          }
+        }
+      });
+
+      return [
+        { label: 'Mon', value: dayCounts['Mon'] || 0 },
+        { label: 'Tue', value: dayCounts['Tue'] || 0 },
+        { label: 'Wed', value: dayCounts['Wed'] || 0 },
+        { label: 'Thu', value: dayCounts['Thu'] || 0 },
+        { label: 'Fri', value: dayCounts['Fri'] || 0 },
+        { label: 'Sat', value: dayCounts['Sat'] || 0 },
+        { label: 'Sun', value: dayCounts['Sun'] || 0 },
+      ];
+    } else if (timeRange === '30d') {
+      const weekCounts = [0, 0, 0, 0];
+      const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+      safeRecentSubs.forEach((sub) => {
+        if (sub) {
+          const d = parseDateSafely(sub.submittedAt || (sub as any).created_at);
+          if (d >= thirtyDaysAgo) {
+            const diffDays = Math.floor((now.getTime() - d.getTime()) / (24 * 60 * 60 * 1000));
+            const weekIdx = Math.min(3, Math.max(0, 3 - Math.floor(diffDays / 7)));
+            weekCounts[weekIdx] += 1;
+          }
+        }
+      });
+
+      safeForms.forEach((f) => {
+        if (f) {
+          const d = parseDateSafely(f.updatedAt || (f as any).created_at);
+          if (d >= thirtyDaysAgo) {
+            const diffDays = Math.floor((now.getTime() - d.getTime()) / (24 * 60 * 60 * 1000));
+            const weekIdx = Math.min(3, Math.max(0, 3 - Math.floor(diffDays / 7)));
+            weekCounts[weekIdx] += 1;
+          }
+        }
+      });
+
+      return [
+        { label: 'Wk 1', value: weekCounts[0] || 0 },
+        { label: 'Wk 2', value: weekCounts[1] || 0 },
+        { label: 'Wk 3', value: weekCounts[2] || 0 },
+        { label: 'Wk 4', value: weekCounts[3] || 0 },
+      ];
+    } else {
+      // YEAR (12 Months Jan - Dec)
+      const monthCounts = new Array(12).fill(0);
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+      safeRecentSubs.forEach((sub) => {
+        if (sub) {
+          const d = parseDateSafely(sub.submittedAt || (sub as any).created_at);
+          monthCounts[d.getMonth()] += 1;
+        }
+      });
+
+      safeForms.forEach((f) => {
+        if (f) {
+          const d = parseDateSafely(f.updatedAt || (f as any).created_at);
+          monthCounts[d.getMonth()] += 1;
+        }
+      });
+
+      return months.map((m, idx) => ({
+        label: m,
+        value: monthCounts[idx],
+      }));
+    }
+  }, [stats?.recentSubs, stats?.forms, timeRange]);
 
   if (loading) {
     return (
@@ -45,12 +160,11 @@ export function Dashboard({
     );
   }
 
-  const email = user?.email ?? 'user@flowmind.ai';
-  const name = user?.full_name || email.split('@')[0];
-  const totalSubs = stats.recentSubs.length;
-  const published = stats.forms.filter((f) => f.status === 'published').length;
-  const draftCount = stats.forms.filter((f) => f.status === 'draft').length;
-  const archived = stats.forms.filter((f) => f.status === 'archived').length;
+  const totalSubs = stats?.totalSubmissions || safeRecentSubs.length;
+  const published = safeForms.filter((f) => f && f.status === 'published').length;
+  const draftCount = safeForms.filter((f) => f && f.status === 'draft').length;
+  const archived = safeForms.filter((f) => f && f.status === 'archived').length;
+  const pendingTasksCount = stats?.pendingTasks || 0;
 
   const kpis = [
     {
@@ -75,56 +189,110 @@ export function Dashboard({
     },
     {
       label: t('totalWorkspaceForms', 'Total Workspace Forms'),
-      value: stats.forms.length,
+      value: safeForms.length,
       delta: 5,
       up: true,
       icon: TrendingUp,
       color: 'accent',
       bgClass: 'clay-max-accent',
-      spark: [2, 3, 5, 6, stats.forms.length || 7],
+      spark: [2, 3, 5, 6, safeForms.length || 7],
     },
     {
       label: t('pendingTasksReview', 'Pending Tasks & Review'),
-      value: stats.pendingTasks,
-      delta: stats.pendingTasks > 0 ? 3 : 0,
-      up: stats.pendingTasks === 0,
+      value: pendingTasksCount,
+      delta: pendingTasksCount > 0 ? 3 : 0,
+      up: pendingTasksCount === 0,
       icon: CheckSquare,
       color: 'amber',
       bgClass: 'clay-max-sm',
-      spark: [4, 3, 2, 1, stats.pendingTasks],
+      spark: [4, 3, 2, 1, pendingTasksCount],
     },
   ];
 
-  const weekData = [
-    { label: 'Mon', value: Math.max(1, Math.floor(totalSubs * 0.1)) },
-    { label: 'Tue', value: Math.max(2, Math.floor(totalSubs * 0.15)) },
-    { label: 'Wed', value: Math.max(3, Math.floor(totalSubs * 0.2)) },
-    { label: 'Thu', value: Math.max(2, Math.floor(totalSubs * 0.18)) },
-    { label: 'Fri', value: Math.max(4, Math.floor(totalSubs * 0.25)) },
-    { label: 'Sat', value: Math.max(1, Math.floor(totalSubs * 0.08)) },
-    { label: 'Sun', value: Math.max(totalSubs, 1) },
-  ];
-
-  const recentForms = stats.forms.slice(0, 4);
+  const recentForms = safeForms.slice(0, 4);
+  const draftForms = safeForms.filter((f) => f && f.status === 'draft');
 
   const aiInsights = [
     {
-      title: stats.pendingTasks > 0 ? `${stats.pendingTasks} ${t('pendingTasksReview', 'Pending Tasks Require Review')}` : t('engineActive', 'Workspace Operational'),
-      desc: stats.pendingTasks > 0 ? t('pendingTasksDesc', 'Respond to pending workspace tasks and form submissions.') : t('allTasksCompleted', 'All submission tasks completed.'),
-      icon: stats.pendingTasks > 0 ? CheckSquare : CheckCircle2,
-      color: stats.pendingTasks > 0 ? 'amber' : 'emerald',
+      id: 'pending-tasks',
+      title: pendingTasksCount > 0 ? `${pendingTasksCount} Pending Tasks Require Review` : 'Workspace Tasks Up to Date',
+      desc: pendingTasksCount > 0
+        ? `You have ${pendingTasksCount} unreviewed submission tasks or workflow approvals waiting.`
+        : 'All workflow tasks are completed. Automation DAG engine running cleanly.',
+      icon: pendingTasksCount > 0 ? CheckSquare : CheckCircle2,
+      color: pendingTasksCount > 0 ? 'amber' : 'emerald',
+      badge: pendingTasksCount > 0 ? 'Review Tasks →' : 'Task Center →',
+      onClick: () => onNavigate('tasks'),
     },
     {
-      title: t('aiSchemaBuilder', 'AI LangChain Schema Builder'),
-      desc: t('aiSchemaDesc', 'Create multi-step forms in seconds using natural language prompts.'),
-      icon: Zap,
-      color: 'royal',
+      id: 'draft-forms',
+      title: draftForms.length > 0
+        ? `${draftForms.length} Draft Form${draftForms.length > 1 ? 's' : ''} Ready to Publish`
+        : safeForms.length === 0
+        ? 'No Active Forms in Workspace'
+        : '100% Forms Published & Live',
+      desc: draftForms.length > 0
+        ? `Form "${draftForms[0].title}" is in draft status. Click to open builder and publish live.`
+        : safeForms.length === 0
+        ? 'Generate your first intelligent AI Form schema using natural language prompts.'
+        : `All ${published} workspace forms are active and accepting live submissions.`,
+      icon: draftForms.length > 0 ? FileText : safeForms.length === 0 ? Zap : CheckCircle2,
+      color: draftForms.length > 0 ? 'royal' : safeForms.length === 0 ? 'accent' : 'emerald',
+      badge: draftForms.length > 0 ? 'Open Draft →' : safeForms.length === 0 ? 'Create Form →' : 'Manage Forms →',
+      onClick: () => {
+        if (draftForms.length > 0) {
+          onOpenForm(draftForms[0]);
+        } else if (safeForms.length === 0) {
+          onOpenForm({
+            id: '',
+            title: 'Untitled Form',
+            description: '',
+            status: 'draft',
+            fields: [],
+            submissions: 0,
+            conversion: 0,
+            updatedAt: formatDateRealtime(new Date().toISOString()),
+            category: 'General',
+            emoji: '📝',
+            color: 'royal',
+          });
+        } else {
+          onNavigate('forms');
+        }
+      },
     },
     {
-      title: t('workflowEngine', 'Python Workflow Engine'),
-      desc: t('workflowDesc', 'Automation DAG nodes active. Realtime database security armed.'),
-      icon: Clock,
+      id: 'analytics-conversion',
+      title: totalSubs > 0 ? `${totalSubs} Respondent Submissions Collected` : 'Share Form Link & QR Code',
+      desc: totalSubs > 0
+        ? `Active response pipeline across ${published} published forms. Click to view detailed Analytics & Funnel.`
+        : 'No submissions recorded yet. Share published form QR code or direct link to start collecting responses.',
+      icon: totalSubs > 0 ? TrendingUp : Globe,
+      color: totalSubs > 0 ? 'emerald' : 'royal',
+      badge: totalSubs > 0 ? 'View Analytics →' : 'Forms List →',
+      onClick: () => onNavigate(totalSubs > 0 ? 'analytics' : 'forms'),
+    },
+    {
+      id: 'ai-schema-builder',
+      title: 'AI LangChain Schema Generator',
+      desc: 'Synthesize multi-step form schemas in 22+ Indic & Global languages using AI.',
+      icon: Sparkles,
       color: 'accent',
+      badge: 'Generate AI Form →',
+      onClick: () =>
+        onOpenForm({
+          id: '',
+          title: 'Untitled Form',
+          description: '',
+          status: 'draft',
+          fields: [],
+          submissions: 0,
+          conversion: 0,
+          updatedAt: formatDateRealtime(new Date().toISOString()),
+          category: 'General',
+          emoji: '📝',
+          color: 'royal',
+        }),
     },
   ];
 
@@ -253,20 +421,24 @@ export function Dashboard({
               <p className="text-xs text-ink-400">{t('submissionTrendsSub', 'Live response count recorded across active forms')}</p>
             </div>
             <div className="flex items-center gap-1 clay-max-sm p-1">
-              {(['7d', '30d', 'all'] as const).map((r) => (
+              {[
+                { key: '7d', label: '7D' },
+                { key: '30d', label: '30D' },
+                { key: 'year', label: 'YEAR' },
+              ].map((r) => (
                 <button
-                  key={r}
-                  onClick={() => setTimeRange(r)}
+                  key={r.key}
+                  onClick={() => setTimeRange(r.key as '7d' | '30d' | 'year')}
                   className={`px-3 py-1 rounded-lg text-xs font-bold uppercase transition-all ${
-                    timeRange === r ? 'clay-max-royal text-white shadow-clay-sm' : 'text-ink-500 hover:text-ink-800'
+                    timeRange === r.key ? 'clay-max-royal text-white shadow-clay-sm' : 'text-ink-500 hover:text-ink-800'
                   }`}
                 >
-                  {r}
+                  {r.label}
                 </button>
               ))}
             </div>
           </div>
-          <BarChart data={weekData} color="#4F46E5" height={220} />
+          <BarChart data={chartData} color="#4F46E5" height={240} />
         </div>
 
         {/* Form Status Donut Chart */}
@@ -336,7 +508,7 @@ export function Dashboard({
                     fields: [],
                     submissions: 0,
                     conversion: 0,
-                    updatedAt: 'just now',
+                    updatedAt: formatDateRealtime(new Date().toISOString()),
                     category: 'General',
                     emoji: '📝',
                     color: 'royal',
@@ -406,22 +578,33 @@ export function Dashboard({
           </div>
 
           <div className="space-y-3">
-            {aiInsights.map((ins, i) => {
+            {aiInsights.map((ins) => {
               const Icon = ins.icon;
-              const hex = colorMap[ins.color];
+              const hex = colorMap[ins.color] || '#6366F1';
               return (
-                <div key={i} className="clay-max-sm p-4 flex items-start gap-3 bg-white hover:scale-[1.02] transition-transform">
+                <button
+                  key={ins.id}
+                  onClick={ins.onClick}
+                  className="w-full clay-max-sm p-4 flex items-start gap-3.5 bg-white/95 hover:bg-white hover:scale-[1.02] hover:shadow-clay-sm transition-all group cursor-pointer text-left border border-ink-300/10"
+                >
                   <div
-                    className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-clay-sm"
+                    className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-clay-sm group-hover:scale-110 transition-transform mt-0.5"
                     style={{ background: `${hex}18` }}
                   >
                     <Icon className="w-4 h-4" style={{ color: hex }} />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-xs font-bold text-ink-900 leading-snug">{ins.title}</p>
-                    <p className="text-[11px] text-ink-500 mt-1 leading-relaxed">{ins.desc}</p>
+                    <div className="flex items-center justify-between gap-2 mb-0.5">
+                      <p className="text-xs font-extrabold text-ink-900 leading-snug group-hover:text-royal-600 transition-colors">
+                        {ins.title}
+                      </p>
+                      <span className="chip text-[9px] bg-royal-50 text-royal-700 font-bold shrink-0 group-hover:bg-royal-600 group-hover:text-white transition-colors">
+                        {ins.badge}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-ink-500 leading-relaxed">{ins.desc}</p>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>

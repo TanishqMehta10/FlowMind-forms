@@ -12,9 +12,7 @@ import {
   signInWithPhone as fbSignInWithPhone,
   confirmPhoneOTP as fbConfirmPhoneOTP,
 } from './authService';
-import { apiSignIn, apiSignUp } from '@/lib/api';
-import i18n from '@/lib/i18n';
-import type { ConfirmationResult } from 'firebase/auth';
+import { supabase } from '@/lib/supabase';
 
 export interface User {
   id: string;
@@ -22,6 +20,9 @@ export interface User {
   full_name: string;
   avatar_url: string;
   role: string;
+  bio?: string;
+  phone?: string;
+  timezone?: string;
   created_at: string;
 }
 
@@ -43,6 +44,7 @@ interface AuthState {
   verifyEmailOTP: (email: string, otp: string) => Promise<{ error: string | null }>;
   signInWithPhone: (phone: string, containerId: string) => Promise<{ result?: ConfirmationResult; error: string | null }>;
   confirmPhoneOTP: (confirmationResult: ConfirmationResult, code: string) => Promise<{ error: string | null }>;
+  updateProfile: (updatedData: Partial<User>) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
 }
 
@@ -58,6 +60,7 @@ const AuthContext = createContext<AuthState>({
   verifyEmailOTP: async () => ({ error: 'not implemented' }),
   signInWithPhone: async () => ({ error: 'not implemented' }),
   confirmPhoneOTP: async () => ({ error: 'not implemented' }),
+  updateProfile: async () => ({ error: 'not implemented' }),
   signOut: async () => {},
 });
 
@@ -72,12 +75,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unsubscribe = observeUser(async (fbUser) => {
       if (fbUser) {
         const idToken = await fbUser.getIdToken();
+        const savedCustomProfile = localStorage.getItem(`flowmind_user_profile_${fbUser.uid}`) || localStorage.getItem('flowmind_user_profile');
+        let customMeta: Partial<User> = {};
+        if (savedCustomProfile) {
+          try { customMeta = JSON.parse(savedCustomProfile); } catch {}
+        }
+
         const userObj: User = {
           id: fbUser.uid,
-          email: fbUser.email || (fbUser.phoneNumber ? `${fbUser.phoneNumber}@phone.flowmind` : 'user@flowmind.ai'),
-          full_name: fbUser.displayName || (fbUser.phoneNumber ? `Phone User (${fbUser.phoneNumber})` : (fbUser.email ? fbUser.email.split('@')[0] : 'User')),
-          avatar_url: fbUser.photoURL || '',
-          role: 'user',
+          email: customMeta.email || fbUser.email || (fbUser.phoneNumber ? `${fbUser.phoneNumber}@phone.flowmind` : 'user@flowmind.ai'),
+          full_name: customMeta.full_name || fbUser.displayName || (fbUser.phoneNumber ? `Phone User (${fbUser.phoneNumber})` : (fbUser.email ? fbUser.email.split('@')[0] : 'User')),
+          avatar_url: customMeta.avatar_url || fbUser.photoURL || '',
+          role: customMeta.role || 'Workspace Admin',
+          bio: customMeta.bio || '',
+          phone: customMeta.phone || '',
+          timezone: customMeta.timezone || 'UTC-05 (EST)',
           created_at: fbUser.metadata.creationTime || new Date().toISOString(),
         };
         const activeSession: Session = {
@@ -236,13 +248,68 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const updateProfile = async (updatedData: Partial<User>) => {
+    try {
+      const currentSession = session || (JSON.parse(localStorage.getItem('supabase.auth.token') || 'null') as Session | null);
+      const currentUser = currentSession?.user;
+      if (!currentUser) {
+        return { error: 'No active user session found' };
+      }
+
+      const updatedUser: User = {
+        ...currentUser,
+        ...updatedData,
+      };
+
+      const updatedSession: Session = {
+        access_token: currentSession.access_token || `token_${Date.now()}`,
+        refresh_token: currentSession.refresh_token || '',
+        user: updatedUser,
+      };
+
+      setSession(updatedSession);
+      localStorage.setItem('supabase.auth.token', JSON.stringify(updatedSession));
+      localStorage.setItem(`flowmind_user_profile_${updatedUser.id}`, JSON.stringify(updatedUser));
+      localStorage.setItem('flowmind_user_profile', JSON.stringify(updatedUser));
+
+      // Realtime Database persistence with Supabase PostgREST
+      try {
+        await supabase.from('profiles').upsert({
+          id: updatedUser.id,
+          email: updatedUser.email,
+          full_name: updatedUser.full_name,
+          avatar_url: updatedUser.avatar_url,
+          role: updatedUser.role,
+          bio: updatedUser.bio,
+          phone: updatedUser.phone,
+          timezone: updatedUser.timezone,
+          updated_at: new Date().toISOString(),
+        });
+      } catch (dbErr) {
+        console.warn('Supabase profile database sync notice:', dbErr);
+      }
+
+      window.dispatchEvent(new Event('authChange'));
+      return { error: null };
+    } catch (err: any) {
+      return { error: err?.message || 'Failed to update profile' };
+    }
+  };
+
   const signOut = async () => {
     await logoutUser();
     localStorage.removeItem('flowmind_language');
     i18n.changeLanguage('en');
-    setSession(null);
     localStorage.removeItem('supabase.auth.token');
+    localStorage.removeItem('flowmind_user_forms_list');
+    localStorage.removeItem('flowmind_forms_store');
+    localStorage.removeItem('flowmind_user_tasks');
+    localStorage.removeItem('flowmind_user_submissions');
+    setSession(null);
     window.dispatchEvent(new Event('authChange'));
+    window.dispatchEvent(new Event('formChange'));
+    window.dispatchEvent(new Event('taskChange'));
+    window.dispatchEvent(new Event('submissionChange'));
   };
 
   return (
@@ -259,6 +326,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         verifyEmailOTP,
         signInWithPhone,
         confirmPhoneOTP,
+        updateProfile,
         signOut,
       }}
     >

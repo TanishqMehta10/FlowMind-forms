@@ -8,6 +8,8 @@ import type { FormDoc } from '@/types';
 import type { RouteId } from '@/lib/nav';
 import { useToast } from '@/components/Toast';
 
+import { formatDateRealtime } from '@/lib/data';
+
 const colorMap: Record<string, string> = {
   royal: '#6366F1', accent: '#8B5CF6', emerald: '#10B981', amber: '#F59E0B', coral: '#EF4444',
 };
@@ -26,8 +28,23 @@ export function Forms({ onNavigate, onOpenForm, onNewForm }: { onNavigate: (r: R
   );
 
   const handleNew = async () => {
+    const todayDate = formatDateRealtime(new Date().toISOString());
     const id = await createForm({ title: 'Untitled Form', emoji: '📝', color: 'royal' });
-    if (id) { onOpenForm({ id, title: 'Untitled Form', description: '', status: 'draft', fields: [], submissions: 0, conversion: 0, updatedAt: 'just now', category: 'General', emoji: '📝', color: 'royal' }); }
+    if (id) {
+      onOpenForm({
+        id,
+        title: 'Untitled Form',
+        description: '',
+        status: 'draft',
+        fields: [],
+        submissions: 0,
+        conversion: 0,
+        updatedAt: todayDate,
+        category: 'General',
+        emoji: '📝',
+        color: 'royal',
+      });
+    }
   };
 
   const actions = [
@@ -128,7 +145,19 @@ export function Forms({ onNavigate, onOpenForm, onNewForm }: { onNavigate: (r: R
                   <td className="px-5 py-3.5 hidden md:table-cell"><span className="text-sm text-ink-500">{f.category}</span></td>
                   <td className="px-5 py-3.5 text-right text-sm font-semibold text-ink-900">{f.submissions.toLocaleString()}</td>
                   <td className="px-5 py-3.5 text-right text-xs text-ink-400 hidden lg:table-cell">{f.updatedAt}</td>
-                  <td className="px-5 py-3.5 text-right"><div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity"><button onClick={() => onOpenForm(f)} className="p-1.5 rounded-lg text-ink-400 hover:bg-white hover:text-royal-600"><Sparkles className="w-4 h-4" /></button><button onClick={() => duplicateForm(f)} className="p-1.5 rounded-lg text-ink-400 hover:bg-white hover:text-ink-700"><Copy className="w-4 h-4" /></button></div></td>
+                  <td className="px-5 py-3.5 text-right">
+                    <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button onClick={() => onOpenForm(f)} title="Open Workspace" className="p-1.5 rounded-lg text-ink-400 hover:bg-white hover:text-royal-600 transition-colors">
+                        <Sparkles className="w-4 h-4" />
+                      </button>
+                      <button onClick={() => duplicateForm(f)} title="Duplicate" className="p-1.5 rounded-lg text-ink-400 hover:bg-white hover:text-ink-700 transition-colors">
+                        <Copy className="w-4 h-4" />
+                      </button>
+                      <button onClick={() => deleteForm(f.id)} title="Delete Form" className="p-1.5 rounded-lg text-ink-400 hover:bg-coral-50 hover:text-coral-600 transition-colors">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>

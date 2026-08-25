@@ -6,6 +6,7 @@ import {
 import { useToast } from '@/components/Toast';
 import { supabase } from '@/lib/supabase';
 import { fetchQRCodeFromBackend, apiGetForm, apiUpdateForm } from '@/lib/api';
+import { generateClientSideQRCode } from '@/lib/qrGenerator';
 
 export function PublishTab({ formId }: { formId: string | null }) {
   const { toast } = useToast();
@@ -51,8 +52,13 @@ export function PublishTab({ formId }: { formId: string | null }) {
 
   useEffect(() => {
     if (!loading && formId) {
+      // Set valid real camera-scannable QR instantly
+      const instantQr = generateClientSideQRCode(link);
+      setQrCodeData(instantQr);
+
+      // Upgrade with backend QR if available
       fetchQRCodeFromBackend(link).then((qr) => {
-        if (qr) setQrCodeData(qr);
+        if (qr && qr.pngDataUrl) setQrCodeData(qr);
       });
     }
   }, [link, loading, formId]);
@@ -146,27 +152,10 @@ export function PublishTab({ formId }: { formId: string | null }) {
               {qrCodeData?.pngDataUrl ? (
                 <img src={qrCodeData.pngDataUrl} alt="Form QR Code" className="w-full h-full object-contain" />
               ) : (
-                <svg viewBox="0 0 100 100" className="w-full h-full">
-                  <rect x="0" y="0" width="28" height="28" fill="#4F46E5" rx="3" />
-                  <rect x="4" y="4" width="20" height="20" fill="white" rx="2" />
-                  <rect x="8" y="8" width="12" height="12" fill="#4F46E5" rx="1.5" />
-
-                  <rect x="72" y="0" width="28" height="28" fill="#4F46E5" rx="3" />
-                  <rect x="76" y="4" width="20" height="20" fill="white" rx="2" />
-                  <rect x="80" y="8" width="12" height="12" fill="#4F46E5" rx="1.5" />
-
-                  <rect x="0" y="72" width="28" height="28" fill="#4F46E5" rx="3" />
-                  <rect x="4" y="76" width="20" height="20" fill="white" rx="2" />
-                  <rect x="8" y="80" width="12" height="12" fill="#4F46E5" rx="1.5" />
-
-                  {Array.from({ length: 80 }).map((_, i) => {
-                    const gx = (i % 10) * 8 + 10;
-                    const gy = Math.floor(i / 10) * 8 + 10;
-                    if ((gx < 32 && gy < 32) || (gx > 60 && gy < 32) || (gx < 32 && gy > 60)) return null;
-                    const active = (i * 17 + 5) % 3 === 0;
-                    return active ? <rect key={i} x={gx} y={gy} width="6" height="6" rx="1" fill="#1A1B2E" /> : null;
-                  })}
-                </svg>
+                <div className="w-full h-full flex flex-col items-center justify-center bg-gray-50 rounded-xl animate-pulse">
+                  <QrCode className="w-12 h-12 text-royal-500 mb-1" />
+                  <span className="text-[10px] font-semibold text-ink-400">Generating QR Code…</span>
+                </div>
               )}
             </a>
             <div className="flex gap-2">

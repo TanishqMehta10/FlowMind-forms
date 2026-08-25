@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   ArrowLeft, Eye, Save, Share2, Sparkles, CheckCircle2, X, GitBranch, FileText, Share2 as PublishIcon,
-  Languages, RefreshCw,
+  Languages, RefreshCw, Trash2,
 } from 'lucide-react';
 import type { FormField, FormDoc } from '@/types';
 import { useToast } from '@/components/Toast';
-import { apiGetForm, apiCreateForm, apiUpdateForm, apiSaveFormFields, translateFormSchemaWithIndicTrans } from '@/lib/api';
+import { apiGetForm, apiCreateForm, apiUpdateForm, apiDeleteForm, apiSaveFormFields, translateFormSchemaWithIndicTrans } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
 import { SchemaTab } from '@/pages/Builder';
 import { WorkflowTab } from '@/pages/Workflow';
@@ -13,7 +13,7 @@ import { PublishTab } from '@/pages/Publish';
 import { LanguageSelector } from '@/components/LanguageSelector';
 import type { LanguageOption } from '@/lib/i18n';
 
-import { saveFormToLocalStorage, getCurrentUserIdentifier } from '@/lib/data';
+import { saveFormToLocalStorage, deleteFormFromLocalStorage, getCurrentUserIdentifier } from '@/lib/data';
 
 type TabId = 'schema' | 'workflow' | 'publish';
 
@@ -149,6 +149,8 @@ export function FormWorkspace({
       updated_at: new Date().toISOString(),
     };
 
+    saveFormToLocalStorage(formRecord);
+
     try {
       await supabase.from('forms').upsert(formRecord);
       setActiveFormId(generatedId);
@@ -241,6 +243,7 @@ export function FormWorkspace({
         await writeFields(fid, fields);
         setDirty(false);
         window.dispatchEvent(new Event('authChange'));
+        window.dispatchEvent(new Event('formChange'));
         toast({ kind: 'success', title: 'Form saved' });
       }
     } catch (err: any) {
@@ -267,16 +270,35 @@ export function FormWorkspace({
         setStatus('published');
         setDirty(false);
         window.dispatchEvent(new Event('authChange'));
+        window.dispatchEvent(new Event('formChange'));
         toast({ kind: 'success', title: 'Form published!', desc: 'Your form is live and accessible via link or QR code.' });
       } else {
         toast({ kind: 'error', title: 'Publishing failed', desc: 'Could not create or locate form record.' });
       }
     } catch (err: any) {
       console.error('Publish error:', err);
-      toast({ kind: 'error', title: 'Publishing error', desc: err?.message || 'Unexpected error while publishing form.' });
+        toast({ kind: 'error', title: 'Publishing error', desc: err?.message || 'Unexpected error while publishing form.' });
     } finally {
       setPublishing(false);
     }
+  };
+
+  const handleDeleteForm = async () => {
+    if (!window.confirm('Are you sure you want to delete this form? This action cannot be undone.')) return;
+    const fid = activeFormId || formId || form?.id;
+    if (fid) {
+      deleteFormFromLocalStorage(fid);
+      try {
+        await supabase.from('form_fields').delete().eq('form_id', fid);
+        await supabase.from('forms').delete().eq('id', fid);
+      } catch {}
+      try {
+        await apiDeleteForm(fid);
+      } catch {}
+      window.dispatchEvent(new Event('formChange'));
+    }
+    toast({ kind: 'info', title: 'Form deleted' });
+    onBack();
   };
 
   const handleAIGenerated = async (t: string, d: string, f: FormField[]) => {
@@ -366,6 +388,14 @@ export function FormWorkspace({
           </button>
           <button onClick={handlePublish} disabled={publishing} className="btn-primary px-3 py-2 text-sm">
             <Share2 className="w-4 h-4" /> <span className="hidden sm:inline">{publishing ? 'Publishing…' : 'Publish'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleDeleteForm}
+            className="px-3 py-2 text-sm font-semibold text-coral-600 hover:text-coral-700 hover:bg-coral-50 rounded-xl transition-all flex items-center gap-1.5 border border-coral-200/50"
+            title="Delete Form"
+          >
+            <Trash2 className="w-4 h-4" /> <span className="hidden sm:inline">Delete</span>
           </button>
         </div>
       </div>

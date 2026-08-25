@@ -21,16 +21,24 @@ def _get_groq_llm():
     api_key = os.getenv("GROQ_API_KEY", "").strip()
     if not api_key or not LANGCHAIN_GROQ_AVAILABLE:
         return None
-    try:
-        return ChatGroq(
-            groq_api_key=api_key,
-            model_name="llama-3.3-70b-versatile",
-            temperature=0.2,
-            max_tokens=3072,
-        )
-    except Exception as e:
-        print(f"ChatGroq initialization warning: {e}")
-        return None
+    
+    models_to_try = [
+        "openai/gpt-oss-120b",
+        "groq/compound",
+        "qwen/qwen3.6-27b",
+        "openai/gpt-oss-20b",
+    ]
+    for m in models_to_try:
+        try:
+            return ChatGroq(
+                groq_api_key=api_key,
+                model_name=m,
+                temperature=0.1,
+                max_tokens=3072,
+            )
+        except Exception as e:
+            print(f"ChatGroq initialization note ({m}): {e}")
+    return None
 
 
 def generate_form_with_langchain(prompt_text: str, target_language: Optional[str] = None) -> Dict[str, Any]:
@@ -367,7 +375,16 @@ INDICTRANS2_LANG_MAP: Dict[str, str] = {
     "pa": "pan_Guru", "pan_Guru": "pan_Guru", "Punjabi": "pan_Guru",
     "or": "ory_Orya", "ory_Orya": "ory_Orya", "Odia": "ory_Orya",
     "ur": "urd_Arab", "urd_Arab": "urd_Arab", "Urdu": "urd_Arab",
+    "as": "asm_Beng", "asm_Beng": "asm_Beng", "Assamese": "asm_Beng",
     "sa": "san_Deva", "san_Deva": "san_Deva", "Sanskrit": "san_Deva",
+    "kok": "kok_Deva", "kok_Deva": "kok_Deva", "Konkani": "kok_Deva",
+    "mai": "mai_Deva", "mai_Deva": "mai_Deva", "Maithili": "mai_Deva",
+    "doi": "doi_Deva", "doi_Deva": "doi_Deva", "Dogri": "doi_Deva",
+    "mni": "mni_Beng", "mni_Beng": "mni_Beng", "Manipuri": "mni_Beng",
+    "brx": "brx_Deva", "brx_Deva": "brx_Deva", "Bodo": "brx_Deva",
+    "sat": "sat_Olck", "sat_Olck": "sat_Olck", "Santali": "sat_Olck",
+    "sd": "snd_Arab", "snd_Arab": "snd_Arab", "Sindhi": "snd_Arab",
+    "ks": "kas_Deva", "kas_Deva": "kas_Deva", "Kashmiri": "kas_Deva",
     "en": "eng_Latn", "eng_Latn": "eng_Latn", "English": "eng_Latn",
     "es": "spa_Latn", "spa_Latn": "spa_Latn", "Spanish": "spa_Latn",
     "fr": "fra_Latn", "fra_Latn": "fra_Latn", "French": "fra_Latn",
@@ -558,7 +575,7 @@ def _post_process_and_repair_form_schema(schema: Dict[str, Any], prompt_text: st
                 # Skip if already assigned email
                 if default_type == "address" and "email" in lbl:
                     continue
-                if any(re.search(pat, lbl) for pat in patterns) or lbl == default_label.lower() or ftype == default_type:
+                if any(re.search(pat, lbl) for pat in patterns) or lbl == default_label.lower():
                     matched_field = f
                     break
             
@@ -582,6 +599,23 @@ def _post_process_and_repair_form_schema(schema: Dict[str, Any], prompt_text: st
                     new_f["label"] = "I accept the Terms and Conditions"
                 fields.append(new_f)
 
+    type_alias_map = {
+        'text': 'short-text',
+        'string': 'short-text',
+        'textarea': 'long-text',
+        'paragraph': 'long-text',
+        'tel': 'phone',
+        'mobile': 'phone',
+        'select': 'dropdown',
+        'option': 'dropdown',
+        'url': 'website',
+        'link': 'website',
+        'upload': 'file',
+        'attachment': 'file',
+        'boolean': 'checkbox',
+        'multiselect': 'multi-select',
+    }
+
     valid_types = {
         'short-text', 'long-text', 'email', 'phone', 'number', 'date', 'time', 'file', 'checkbox',
         'radio', 'dropdown', 'multi-select', 'signature', 'rating', 'address', 'website', 'currency', 'otp', 'section', 'divider', 'heading'
@@ -591,6 +625,10 @@ def _post_process_and_repair_form_schema(schema: Dict[str, Any], prompt_text: st
         if "id" not in f or not f["id"] or f["id"] in seen_ids:
             f["id"] = f"f_{uuid.uuid4().hex[:8]}"
         seen_ids.add(f["id"])
+
+        curr_type = f.get("type", "").lower()
+        if curr_type in type_alias_map:
+            f["type"] = type_alias_map[curr_type]
 
         lbl_lower = f.get("label", "").lower()
         if "email" in lbl_lower or "e-mail" in lbl_lower:

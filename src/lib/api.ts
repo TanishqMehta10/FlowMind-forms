@@ -1,4 +1,6 @@
 import type { FormField, WorkflowNode, WorkflowEdge } from '@/types';
+import { generateClientSideQRCode } from './qrGenerator';
+import { getCurrentUserIdentifier } from './data';
 
 const VERCEL_API_BASE = (import.meta.env.VITE_API_BASE_URL as string) || '';
 const BACKEND_URL = VERCEL_API_BASE || (typeof window !== 'undefined' && window.location.hostname !== 'localhost' ? '' : 'http://localhost:8000');
@@ -205,7 +207,7 @@ export async function generateFormWithAI(
 }> {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000);
+    const timeoutId = setTimeout(() => controller.abort(), 25000);
 
     const res = await fetch(`${BACKEND_URL}/api/generate-form`, {
       method: 'POST',
@@ -298,22 +300,43 @@ export async function fetchQRCodeFromBackend(url: string): Promise<{
   svg: string;
 } | null> {
   try {
-    const res = await fetch(`${BACKEND_URL}/api/qr-code`, {
+    // 1. Try POST /api/qr-code JSON endpoint
+    const jsonRes = await fetch(`${BACKEND_URL}/api/qr-code`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url }),
     });
-    if (res.ok) {
-      const data = await res.json();
-      return {
-        pngDataUrl: data.png_data_url,
-        svg: data.svg,
-      };
+    if (jsonRes.ok) {
+      const data = await jsonRes.json();
+      if (data && (data.png_data_url || data.pngDataUrl)) {
+        return {
+          pngDataUrl: data.png_data_url || data.pngDataUrl,
+          svg: data.svg || '',
+        };
+      }
     }
-  } catch (err) {
-    console.warn('FastAPI QR service fallback:', err);
-  }
-  return null;
+  } catch {}
+
+  try {
+    // 2. Try POST /api/qr/generate binary PNG endpoint
+    const pngRes = await fetch(`${BACKEND_URL}/api/qr/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+    });
+    if (pngRes.ok) {
+      const pngBlob = await pngRes.blob();
+      const pngDataUrl = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result as string);
+        reader.readAsDataURL(pngBlob);
+      });
+      return { pngDataUrl, svg: '' };
+    }
+  } catch {}
+
+  // 3. Guaranteed camera-scannable QR fallback generated client-side
+  return generateClientSideQRCode(url);
 }
 
 export async function executeWorkflowOnBackend(
@@ -500,12 +523,16 @@ export async function fetchApi(endpoint: string, options: RequestInit = {}) {
     }
   }
 
+  const currentUserIdentifier = getCurrentUserIdentifier();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string>),
   };
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
+  }
+  if (currentUserIdentifier) {
+    headers['x-user-id'] = currentUserIdentifier;
   }
 
   const res = await fetch(`${BACKEND_URL}${endpoint}`, {

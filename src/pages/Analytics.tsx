@@ -33,24 +33,37 @@ export function Analytics() {
       };
     });
 
+    const parseDateSafely = (val: any): Date => {
+      if (!val) return new Date();
+      if (typeof val === 'string') {
+        const l = val.toLowerCase().trim();
+        if (l === 'just now' || l === 'recently' || l === 'today' || l.includes('second') || l.includes('minute') || l.includes('hour')) {
+          return new Date();
+        }
+      }
+      const d = new Date(val);
+      return isNaN(d.getTime()) ? new Date() : d;
+    };
+
     // Monthly submission trends computation (Jan - Dec)
-    const monthlyCounts = new Array(12).fill(0);
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const monthlyCounts = new Array(12).fill(0);
 
     submissions.forEach((s) => {
-      if (s.submittedAt) {
-        const date = new Date(s.submittedAt);
-        if (!isNaN(date.getTime())) {
-          monthlyCounts[date.getMonth()] += 1;
-        }
+      if (s) {
+        const date = parseDateSafely(s.submittedAt || (s as any).created_at);
+        monthlyCounts[date.getMonth()] += 1;
       }
     });
 
-    // If no submissions exist yet, provide a gentle initial baseline trend
-    const hasTrend = monthlyCounts.some((c) => c > 0);
-    const trendData = hasTrend
-      ? monthlyCounts
-      : [2, 5, 8, 12, 18, 15, 22, 30, 25, 34, 40, 48];
+    forms.forEach((f) => {
+      if (f) {
+        const date = parseDateSafely(f.updatedAt || (f as any).created_at);
+        monthlyCounts[date.getMonth()] += 1;
+      }
+    });
+
+    const trendData = monthlyCounts;
 
     // Funnel stages
     const views = Math.max(Math.round(totalSubs * 2.4 + forms.length * 6), totalSubs + 5);

@@ -52,6 +52,36 @@ export function getCurrentUserIdentifier(): string {
   return 'user_default';
 }
 
+export function formatDateRealtime(isoOrDate?: string): string {
+  if (!isoOrDate) {
+    const now = new Date();
+    return now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+  if (
+    typeof isoOrDate === 'string' &&
+    (isoOrDate.includes('Jan') ||
+      isoOrDate.includes('Feb') ||
+      isoOrDate.includes('Mar') ||
+      isoOrDate.includes('Apr') ||
+      isoOrDate.includes('May') ||
+      isoOrDate.includes('Jun') ||
+      isoOrDate.includes('Jul') ||
+      isoOrDate.includes('Aug') ||
+      isoOrDate.includes('Sep') ||
+      isoOrDate.includes('Oct') ||
+      isoOrDate.includes('Nov') ||
+      isoOrDate.includes('Dec'))
+  ) {
+    return isoOrDate;
+  }
+  const d = new Date(isoOrDate);
+  if (isNaN(d.getTime())) {
+    const now = new Date();
+    return now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
 export function saveFormToLocalStorage(form: {
   id: string;
   title: string;
@@ -63,16 +93,20 @@ export function saveFormToLocalStorage(form: {
   status?: string;
   category?: string;
   passwordProtected?: boolean;
+  created_at?: string;
+  updatedAt?: string;
 }) {
   if (typeof window === 'undefined') return;
   try {
     const raw = localStorage.getItem('flowmind_forms_store');
     const store = raw ? JSON.parse(raw) : {};
     const existing = store[form.id] || {};
+    const createdTimestamp = form.created_at || existing.created_at || new Date().toISOString();
     const updated = {
       ...existing,
       ...form,
-      updatedAt: 'just now',
+      created_at: createdTimestamp,
+      updatedAt: formatDateRealtime(createdTimestamp),
       fields: form.fields ?? existing.fields ?? [],
     };
     
@@ -116,7 +150,7 @@ export function getAllUserFormsFromLocalStorage(): FormDoc[] {
           fields: item.fields || [],
           submissions: item.submissions || 0,
           conversion: item.conversion || 0,
-          updatedAt: item.updatedAt || 'Recently',
+          updatedAt: formatDateRealtime(item.created_at || item.updated_at || item.updatedAt),
           category: item.category || 'General',
           emoji: item.emoji || '📝',
           color: item.color || 'royal',
@@ -128,6 +162,33 @@ export function getAllUserFormsFromLocalStorage(): FormDoc[] {
     console.warn('LocalStorage form list read error:', err);
   }
   return [];
+}
+
+export function deleteFormFromLocalStorage(formIdOrSlug: string) {
+  if (typeof window === 'undefined') return;
+  try {
+    const rawList = localStorage.getItem('flowmind_user_forms_list');
+    if (rawList) {
+      const list: any[] = JSON.parse(rawList);
+      const filtered = list.filter((f) => f.id !== formIdOrSlug && f.share_slug !== formIdOrSlug && f.id !== `form-${formIdOrSlug}`);
+      localStorage.setItem('flowmind_user_forms_list', JSON.stringify(filtered));
+    }
+
+    const rawStore = localStorage.getItem('flowmind_forms_store');
+    if (rawStore) {
+      const store = JSON.parse(rawStore);
+      delete store[formIdOrSlug];
+      delete store[`form-${formIdOrSlug}`];
+      Object.keys(store).forEach((key) => {
+        if (store[key]?.id === formIdOrSlug || store[key]?.share_slug === formIdOrSlug) {
+          delete store[key];
+        }
+      });
+      localStorage.setItem('flowmind_forms_store', JSON.stringify(store));
+    }
+  } catch (err) {
+    console.warn('LocalStorage form delete error:', err);
+  }
 }
 
 export function getFormFromLocalStorage(formIdOrSlug: string): FormDoc | null {

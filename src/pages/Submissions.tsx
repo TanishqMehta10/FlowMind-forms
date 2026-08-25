@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import {
   Search, Filter, ChevronDown, X, CheckCircle2, Clock, AlertCircle, FileText,
   Download, Layers, Sparkles, FolderCheck, ChevronRight, LayoutGrid, List,
+  Copy, Check, Mail, Calendar, User,
 } from 'lucide-react';
 import { useSubmissions, useForms } from '@/lib/hooks';
 import type { Submission, FormDoc } from '@/types';
@@ -40,6 +41,7 @@ export function Submissions() {
   const [selectedSubmission, setSelectedSubmission] = useState<Submission | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [collapsedForms, setCollapsedForms] = useState<Set<string>>(new Set());
+  const [copiedField, setCopiedField] = useState<string | null>(null);
 
   // Build map of forms for fast lookup
   const formMap = useMemo(() => {
@@ -412,7 +414,13 @@ export function Submissions() {
                                   {s.submittedAt}
                                 </td>
                                 <td className="px-5 py-3.5 text-right">
-                                  <button className="btn-ghost p-1.5 text-xs text-ink-400 group-hover:text-royal-600">
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openDetail(s);
+                                    }}
+                                    className="btn-ghost p-1.5 text-xs text-ink-500 hover:text-royal-600 font-semibold transition-colors flex items-center gap-1 ml-auto"
+                                  >
                                     View <ChevronRight className="w-3.5 h-3.5" />
                                   </button>
                                 </td>
@@ -480,7 +488,13 @@ export function Submissions() {
                       </td>
                       <td className="px-5 py-3.5 text-xs text-ink-400 hidden lg:table-cell">{s.submittedAt}</td>
                       <td className="px-5 py-3.5 text-right">
-                        <button className="btn-ghost p-1.5 text-xs text-ink-400 group-hover:text-royal-600">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openDetail(s);
+                          }}
+                          className="btn-ghost p-1.5 text-xs text-ink-500 hover:text-royal-600 font-semibold transition-colors flex items-center gap-1 ml-auto"
+                        >
                           View <ChevronRight className="w-3.5 h-3.5" />
                         </button>
                       </td>
@@ -498,86 +512,188 @@ export function Submissions() {
         </div>
       )}
 
-      {/* Submission Detail Drawer */}
+      {/* Submission Detail Drawer / Inspector */}
       {drawerOpen && selectedSubmission && (
         <div className="fixed inset-0 z-[120] flex justify-end">
-          <div className="absolute inset-0 bg-ink-900/20 backdrop-blur-sm animate-fade-in" onClick={() => setDrawerOpen(false)} />
-          <div className="relative w-full max-w-md bg-white shadow-clay-lg h-full overflow-y-auto animate-slide-in-right">
-            <div className="sticky top-0 glass px-5 py-4 flex items-center justify-between border-b border-ink-300/20 z-10">
-              <div>
-                <p className="text-sm font-bold text-ink-900">{selectedSubmission.formTitle}</p>
-                <p className="text-xs text-ink-400">Submission ID: {selectedSubmission.id.slice(0, 8)}</p>
+          <div className="absolute inset-0 bg-ink-900/40 backdrop-blur-sm animate-fade-in" onClick={() => setDrawerOpen(false)} />
+          <div className="relative w-full max-w-lg sm:max-w-xl bg-white shadow-clay-lg h-full overflow-y-auto animate-slide-in-right flex flex-col">
+            {/* Drawer Header */}
+            <div className="sticky top-0 glass px-6 py-4 flex items-center justify-between border-b border-ink-300/20 z-10">
+              <div className="flex items-center gap-3">
+                <span className="text-2xl">{selectedSubmission.emoji || '📝'}</span>
+                <div>
+                  <h3 className="text-base font-bold text-ink-900">{selectedSubmission.formTitle}</h3>
+                  <p className="text-xs text-ink-400 font-mono">Submission ID: {selectedSubmission.id}</p>
+                </div>
               </div>
-              <button onClick={() => setDrawerOpen(false)} className="p-2 rounded-lg text-ink-400 hover:bg-canvas">
+              <button onClick={() => setDrawerOpen(false)} className="p-2 rounded-xl text-ink-400 hover:bg-canvas hover:text-ink-700 transition-colors">
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-5 space-y-5">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-royal-400 to-accent-400 flex items-center justify-center text-white font-bold text-base shadow-clay-sm">
-                  {selectedSubmission.respondent.split(' ').map((n) => n[0]).join('') || '?'}
+
+            {/* Drawer Body */}
+            <div className="p-6 space-y-6 flex-1">
+              {/* Respondent Profile Card */}
+              <div className="clay p-4 rounded-2xl flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-royal-500 to-accent-500 flex items-center justify-center text-white font-bold text-base shadow-clay-sm shrink-0">
+                    {selectedSubmission.respondent.split(' ').map((n) => n[0]).join('') || '?'}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-bold text-ink-900 truncate">{selectedSubmission.respondent || 'Anonymous Respondent'}</p>
+                    <p className="text-xs text-ink-500 truncate flex items-center gap-1 mt-0.5">
+                      <Mail className="w-3 h-3 text-ink-400" /> {selectedSubmission.email || 'No email provided'}
+                    </p>
+                    <p className="text-[11px] text-ink-400 mt-1 flex items-center gap-1">
+                      <Calendar className="w-3 h-3 text-ink-400" /> Submitted: {selectedSubmission.submittedAt}
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <p className="font-bold text-ink-900">{selectedSubmission.respondent || 'Anonymous'}</p>
-                  <p className="text-xs text-ink-400">{selectedSubmission.email}</p>
+
+                <div className="flex flex-col items-end gap-1.5 shrink-0">
+                  <span className={`chip text-[11px] font-bold ${statusMeta[selectedSubmission.status].bg} ${statusMeta[selectedSubmission.status].color}`}>
+                    {selectedSubmission.status}
+                  </span>
+                  <span className={`chip text-[10px] capitalize font-medium ${priorityMeta[selectedSubmission.priority]}`}>
+                    {selectedSubmission.priority} priority
+                  </span>
                 </div>
-                <span className={`chip text-[10px] ml-auto ${statusMeta[selectedSubmission.status].bg} ${statusMeta[selectedSubmission.status].color}`}>
-                  {selectedSubmission.status}
-                </span>
               </div>
 
-              <div className="clay-sm p-4 space-y-2.5">
-                <p className="label">Submission Audit Trail</p>
-                {[
-                  { icon: FileText, label: 'Form submitted', time: selectedSubmission.submittedAt, color: 'text-royal-600', bg: 'bg-royal-50' },
-                  { icon: Clock, label: 'Workflow trigger executed', time: 'Immediate', color: 'text-amber-600', bg: 'bg-amber-50' },
-                  {
-                    icon: CheckCircle2,
-                    label: selectedSubmission.status === 'approved' ? 'Approved by Manager' : selectedSubmission.status === 'rejected' ? 'Rejected' : 'Awaiting review',
-                    time: selectedSubmission.status !== 'pending' ? 'Reviewed' : 'Pending',
-                    color: selectedSubmission.status === 'rejected' ? 'text-coral-600' : 'text-emerald-600',
-                    bg: selectedSubmission.status === 'rejected' ? 'bg-coral-50' : 'bg-emerald-50',
-                  },
-                ].map((t, i) => {
-                  const Icon = t.icon;
-                  return (
-                    <div key={i} className="flex items-center gap-3">
-                      <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${t.bg}`}>
-                        <Icon className={`w-3.5 h-3.5 ${t.color}`} />
-                      </div>
-                      <div className="flex-1">
-                        <p className="text-sm font-medium text-ink-900">{t.label}</p>
-                        <p className="text-xs text-ink-400">{t.time}</p>
-                      </div>
-                    </div>
-                  );
-                })}
+              {/* Status Update Quick Actions */}
+              <div className="flex items-center gap-2 bg-canvas/60 p-1.5 rounded-2xl border border-ink-300/10">
+                <button
+                  onClick={() => approve(selectedSubmission.id)}
+                  className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                    selectedSubmission.status === 'approved' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-white text-emerald-700 hover:bg-emerald-50 border border-emerald-200/50'
+                  }`}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                </button>
+
+                <button
+                  onClick={() => reject(selectedSubmission.id)}
+                  className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                    selectedSubmission.status === 'rejected' ? 'bg-coral-600 text-white shadow-sm' : 'bg-white text-coral-700 hover:bg-coral-50 border border-coral-200/50'
+                  }`}
+                >
+                  <AlertCircle className="w-3.5 h-3.5" /> Reject
+                </button>
+
+                <button
+                  onClick={async () => {
+                    await updateStatus(selectedSubmission.id, 'review');
+                    setSelectedSubmission((prev) => (prev ? { ...prev, status: 'review' } : null));
+                    toast({ kind: 'info', title: 'Marked under review' });
+                  }}
+                  className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                    selectedSubmission.status === 'review' ? 'bg-royal-600 text-white shadow-sm' : 'bg-white text-royal-700 hover:bg-royal-50 border border-royal-200/50'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5" /> Review
+                </button>
               </div>
 
+              {/* Form Response Details Section */}
               <div>
-                <p className="label mb-2">Captured Response Data</p>
-                <div className="clay-sm p-4 space-y-3 bg-canvas/30">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-ink-500 flex items-center gap-1.5">
+                    <FileText className="w-4 h-4 text-royal-600" /> Filled Form Responses & Details
+                  </h4>
+                  <button
+                    onClick={() => {
+                      navigator.clipboard.writeText(JSON.stringify(selectedSubmission.data, null, 2));
+                      toast({ kind: 'success', title: 'Form responses copied to clipboard' });
+                    }}
+                    className="text-xs font-semibold text-royal-600 hover:text-royal-700 flex items-center gap-1 px-2.5 py-1 rounded-lg hover:bg-royal-50 transition-colors"
+                  >
+                    <Copy className="w-3.5 h-3.5" /> Copy JSON
+                  </button>
+                </div>
+
+                <div className="space-y-3">
                   {Object.entries(selectedSubmission.data).length === 0 ? (
-                    <p className="text-sm text-ink-400">No response data captured.</p>
+                    <div className="clay-sm p-6 text-center text-sm text-ink-400">No response data filled.</div>
                   ) : (
-                    Object.entries(selectedSubmission.data).map(([k, v]) => (
-                      <div key={k} className="border-b border-ink-300/10 pb-2 last:border-0 last:pb-0">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-ink-500">{k}</p>
-                        <p className="text-sm text-ink-900 font-medium mt-0.5 break-words">{v}</p>
+                    Object.entries(selectedSubmission.data).map(([key, val]) => (
+                      <div key={key} className="clay-sm p-4 rounded-2xl bg-canvas/30 space-y-1.5 transition-all hover:bg-white hover:shadow-clay-sm border border-ink-300/10">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-royal-700 tracking-wide">{key}</span>
+                          <button
+                            onClick={() => {
+                              navigator.clipboard.writeText(String(val));
+                              setCopiedField(key);
+                              setTimeout(() => setCopiedField(null), 2000);
+                            }}
+                            className="text-[11px] text-ink-400 hover:text-royal-600 flex items-center gap-1 transition-colors"
+                            title="Copy answer"
+                          >
+                            {copiedField === key ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                            <span>{copiedField === key ? 'Copied' : 'Copy'}</span>
+                          </button>
+                        </div>
+                        <p className="text-sm font-semibold text-ink-900 break-words leading-relaxed">{String(val) || '—'}</p>
                       </div>
                     ))
                   )}
                 </div>
               </div>
 
-              <div className="flex gap-2 pt-2">
-                <button onClick={() => approve(selectedSubmission.id)} className="btn-primary flex-1 py-2.5 text-sm">
-                  <CheckCircle2 className="w-4 h-4" /> Approve
-                </button>
-                <button onClick={() => reject(selectedSubmission.id)} className="btn-danger flex-1 py-2.5 text-sm">
-                  <X className="w-4 h-4" /> Reject
-                </button>
+              {/* Submission Audit Trail */}
+              <div className="clay-sm p-4 rounded-2xl space-y-3 bg-white border border-ink-300/10">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-ink-500">Submission Audit Log</p>
+                <div className="space-y-2.5">
+                  {[
+                    { icon: FileText, label: 'Form Entry Submitted', time: selectedSubmission.submittedAt, color: 'text-royal-600', bg: 'bg-royal-50' },
+                    { icon: Clock, label: 'Workflow Engine Processed', time: 'Instant (0 ms)', color: 'text-amber-600', bg: 'bg-amber-50' },
+                    {
+                      icon: CheckCircle2,
+                      label: selectedSubmission.status === 'approved' ? 'Approved & Validated' : selectedSubmission.status === 'rejected' ? 'Rejected & Archived' : 'Pending Review',
+                      time: selectedSubmission.status !== 'pending' ? 'Updated recently' : 'Awaiting action',
+                      color: selectedSubmission.status === 'rejected' ? 'text-coral-600' : 'text-emerald-600',
+                      bg: selectedSubmission.status === 'rejected' ? 'bg-coral-50' : 'bg-emerald-50',
+                    },
+                  ].map((t, i) => {
+                    const Icon = t.icon;
+                    return (
+                      <div key={i} className="flex items-center gap-3">
+                        <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${t.bg} shrink-0`}>
+                          <Icon className={`w-4 h-4 ${t.color}`} />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-semibold text-ink-900">{t.label}</p>
+                          <p className="text-[11px] text-ink-400">{t.time}</p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
+            </div>
+
+            {/* Footer Toolbar */}
+            <div className="sticky bottom-0 glass px-6 py-4 border-t border-ink-300/20 flex items-center justify-between gap-3">
+              <button
+                onClick={() => {
+                  const csvData = Object.entries(selectedSubmission.data)
+                    .map(([k, v]) => `"${k}","${v}"`)
+                    .join('\n');
+                  const blob = new Blob([`Field,Answer\n${csvData}`], { type: 'text/csv' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `submission_${selectedSubmission.id.slice(0, 8)}.csv`;
+                  a.click();
+                  toast({ kind: 'success', title: 'Exported entry to CSV' });
+                }}
+                className="btn-ghost text-xs px-3.5 py-2 flex items-center gap-1.5 font-semibold text-ink-700"
+              >
+                <Download className="w-3.5 h-3.5" /> Export CSV
+              </button>
+
+              <button onClick={() => setDrawerOpen(false)} className="btn-primary text-xs px-5 py-2 font-bold">
+                Close Drawer
+              </button>
             </div>
           </div>
         </div>

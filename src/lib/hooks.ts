@@ -10,6 +10,8 @@ import {
 import { supabase } from '@/lib/supabase';
 import {
   getAllUserFormsFromLocalStorage,
+  deleteFormFromLocalStorage,
+  formatDateRealtime,
   getSubmissionsFromLocalStorage,
   saveSubmissionToLocalStorage,
   updateSubmissionInLocalStorage,
@@ -63,7 +65,7 @@ export function rowToFormDoc(row: FormRow, fields: FormField[], submissionCount:
     fields: fields || [],
     submissions: submissionCount || 0,
     conversion: 0,
-    updatedAt: timeAgo(row.updated_at),
+    updatedAt: formatDateRealtime((row as any).created_at || row.updated_at),
   };
 }
 
@@ -95,6 +97,71 @@ function timeAgo(iso: string): string {
 }
 
 /* ============ Forms Hook ============ */
+export async function fetchUnifiedForms(): Promise<FormDoc[]> {
+  const localForms = getAllUserFormsFromLocalStorage();
+  const currentUserIdentifier = getCurrentUserIdentifier();
+
+  try {
+    let query = supabase
+      .from('forms')
+      .select('*')
+      .order('updated_at', { ascending: false });
+
+    if (currentUserIdentifier && currentUserIdentifier !== 'user_default') {
+      query = query.or(`user_id.eq."${currentUserIdentifier}",user_id.eq.user_default`);
+    }
+
+    const { data: rows } = await query;
+
+    if (rows && rows.length > 0) {
+      const formIds = rows.map((r) => r.id);
+      const { data: fieldRows } = await supabase
+        .from('form_fields')
+        .select('*')
+        .in('form_id', formIds)
+        .order('position', { ascending: true });
+
+      const formDocs: FormDoc[] = [];
+      for (const row of rows as FormRow[]) {
+        const fieldsForForm = (fieldRows || [])
+          .filter((fr: any) => fr.form_id === row.id)
+          .map((fr: any) => rowToField(fr as FieldRow));
+
+        formDocs.push(rowToFormDoc(row, fieldsForForm, row.submissions ?? 0));
+      }
+
+      const combined = [...formDocs];
+      for (const lf of localForms) {
+        if (!combined.some((f) => f.id === lf.id)) {
+          combined.push(lf);
+        }
+      }
+      return combined;
+    }
+  } catch (err) {
+    console.warn('Supabase fetch forms error:', err);
+  }
+
+  try {
+    const apiRows = await apiGetForms();
+    if (Array.isArray(apiRows) && apiRows.length > 0) {
+      const formDocs: FormDoc[] = [];
+      for (const row of apiRows as FormRow[]) {
+        formDocs.push(rowToFormDoc(row, [], row.submissions ?? 0));
+      }
+      const combined = [...formDocs];
+      for (const lf of localForms) {
+        if (!combined.some((f) => f.id === lf.id)) {
+          combined.push(lf);
+        }
+      }
+      return combined;
+    }
+  } catch {}
+
+  return localForms;
+}
+
 export function useForms() {
   const [forms, setForms] = useState<FormDoc[]>([]);
   const [loading, setLoading] = useState(true);
@@ -105,75 +172,8 @@ export function useForms() {
       return current;
     });
 
-    const localForms = getAllUserFormsFromLocalStorage();
-    const currentUserIdentifier = getCurrentUserIdentifier();
-
-    try {
-      // 1. Fetch forms directly from Supabase Cloud DB
-      let query = supabase
-        .from('forms')
-        .select('*')
-        .order('updated_at', { ascending: false });
-
-      if (currentUserIdentifier && currentUserIdentifier !== 'user_default') {
-        query = query.or(`user_id.eq.${currentUserIdentifier},user_id.eq.user_default`);
-      }
-
-      const { data: rows, error: formsErr } = await query;
-
-      if (rows && rows.length > 0) {
-        const formIds = rows.map((r) => r.id);
-        const { data: fieldRows } = await supabase
-          .from('form_fields')
-          .select('*')
-          .in('form_id', formIds)
-          .order('position', { ascending: true });
-
-        const formDocs: FormDoc[] = [];
-        for (const row of rows as FormRow[]) {
-          const fieldsForForm = (fieldRows || [])
-            .filter((fr: any) => fr.form_id === row.id)
-            .map((fr: any) => rowToField(fr as FieldRow));
-
-          formDocs.push(rowToFormDoc(row, fieldsForForm, row.submissions ?? 0));
-        }
-
-        // Combine with local forms if any missing
-        const combined = [...formDocs];
-        for (const lf of localForms) {
-          if (!combined.some((f) => f.id === lf.id)) {
-            combined.push(lf);
-          }
-        }
-
-        setForms(combined);
-        setLoading(false);
-        return;
-      }
-    } catch (err) {
-      console.warn('Supabase fetch forms error:', err);
-    }
-
-    try {
-      const apiRows = await apiGetForms();
-      if (Array.isArray(apiRows) && apiRows.length > 0) {
-        const formDocs: FormDoc[] = [];
-        for (const row of apiRows as FormRow[]) {
-          formDocs.push(rowToFormDoc(row, [], row.submissions ?? 0));
-        }
-        const combined = [...formDocs];
-        for (const lf of localForms) {
-          if (!combined.some((f) => f.id === lf.id)) {
-            combined.push(lf);
-          }
-        }
-        setForms(combined);
-        setLoading(false);
-        return;
-      }
-    } catch {}
-
-    setForms(localForms);
+    const res = await fetchUnifiedForms();
+    setForms(res);
     setLoading(false);
   }, []);
 
@@ -181,7 +181,11 @@ export function useForms() {
     fetchForms();
     const handler = () => fetchForms();
     window.addEventListener('authChange', handler);
-    return () => window.removeEventListener('authChange', handler);
+    window.addEventListener('formChange', handler);
+    return () => {
+      window.removeEventListener('authChange', handler);
+      window.removeEventListener('formChange', handler);
+    };
   }, [fetchForms]);
 
   const createForm = async (partial?: Partial<FormRow>): Promise<string | null> => {
@@ -212,6 +216,7 @@ export function useForms() {
     } catch {}
 
     await fetchForms();
+    window.dispatchEvent(new Event('formChange'));
     return newId;
   };
 
@@ -223,10 +228,12 @@ export function useForms() {
       await apiUpdateForm(id, patch);
     } catch {}
     await fetchForms();
+    window.dispatchEvent(new Event('formChange'));
     return true;
   };
 
   const deleteForm = async (id: string) => {
+    deleteFormFromLocalStorage(id);
     try {
       await supabase.from('form_fields').delete().eq('form_id', id);
       await supabase.from('forms').delete().eq('id', id);
@@ -235,6 +242,7 @@ export function useForms() {
       await apiDeleteForm(id);
     } catch {}
     await fetchForms();
+    window.dispatchEvent(new Event('formChange'));
     return true;
   };
 
@@ -359,6 +367,84 @@ export function useForm(formId: string | null) {
   return { form, fields, loading, saveTitle, saveFields, updateShareSettings, refresh: fetchForm };
 }
 
+export async function fetchUnifiedSubmissions(formId?: string): Promise<Submission[]> {
+  const localSubs = getSubmissionsFromLocalStorage();
+  let query = supabase.from('submissions').select('*').order('created_at', { ascending: false });
+  if (formId) {
+    query = query.eq('form_id', formId);
+  }
+
+  try {
+    const { data: rows } = await query;
+    if (rows && rows.length > 0) {
+      const mapped: Submission[] = rows.map((r: any) => ({
+        id: r.id,
+        formId: r.form_id,
+        formTitle: '',
+        respondent: r.respondent || 'Anonymous',
+        email: r.email || 'respondent@example.com',
+        submittedAt: timeAgo(r.created_at),
+        status: r.status || 'pending',
+        priority: r.priority || 'medium',
+        data: r.data || {},
+      }));
+
+      const combined = [...mapped];
+      for (const ls of localSubs) {
+        if (!formId || ls.form_id === formId) {
+          if (!combined.some((s) => s.id === ls.id)) {
+            combined.push({
+              id: ls.id,
+              formId: ls.form_id,
+              formTitle: '',
+              respondent: ls.respondent || 'Anonymous',
+              email: ls.email || 'respondent@example.com',
+              submittedAt: timeAgo(ls.created_at),
+              status: ls.status || 'pending',
+              priority: ls.priority || 'medium',
+              data: ls.data || {},
+            });
+          }
+        }
+      }
+      return combined;
+    }
+  } catch (err) {
+    console.warn('Supabase fetch submissions warning:', err);
+  }
+
+  try {
+    const apiRows = await apiGetSubmissions(formId);
+    if (Array.isArray(apiRows) && apiRows.length > 0) {
+      const mapped: Submission[] = apiRows.map((r: any) => ({
+        id: r.id,
+        formId: r.form_id,
+        formTitle: '',
+        respondent: r.respondent || 'Anonymous',
+        email: r.email || 'respondent@example.com',
+        submittedAt: timeAgo(r.created_at),
+        status: r.status || 'pending',
+        priority: r.priority || 'medium',
+        data: r.data || {},
+      }));
+      return mapped;
+    }
+  } catch {}
+
+  const filteredLocal = formId ? localSubs.filter((s: any) => s.form_id === formId) : localSubs;
+  return filteredLocal.map((ls: any) => ({
+    id: ls.id,
+    formId: ls.form_id,
+    formTitle: '',
+    respondent: ls.respondent || 'Anonymous',
+    email: ls.email || 'respondent@example.com',
+    submittedAt: timeAgo(ls.created_at),
+    status: ls.status || 'pending',
+    priority: ls.priority || 'medium',
+    data: ls.data || {},
+  }));
+}
+
 /* ============ Submissions Hook ============ */
 export function useSubmissions(formId?: string) {
   const [submissions, setSubmissions] = useState<Submission[]>([]);
@@ -366,90 +452,8 @@ export function useSubmissions(formId?: string) {
 
   const fetchSubs = useCallback(async () => {
     setLoading(true);
-
-    const localSubs = getSubmissionsFromLocalStorage();
-    let query = supabase.from('submissions').select('*').order('created_at', { ascending: false });
-    if (formId) {
-      query = query.eq('form_id', formId);
-    }
-
-    try {
-      const { data: rows } = await query;
-      if (rows && rows.length > 0) {
-        const mapped: Submission[] = rows.map((r: any) => ({
-          id: r.id,
-          formId: r.form_id,
-          formTitle: '',
-          respondent: r.respondent || 'Anonymous',
-          email: r.email || 'respondent@example.com',
-          submittedAt: timeAgo(r.created_at),
-          status: r.status || 'pending',
-          priority: r.priority || 'medium',
-          data: r.data || {},
-        }));
-
-        const combined = [...mapped];
-        for (const ls of localSubs) {
-          if (!formId || ls.form_id === formId) {
-            if (!combined.some((s) => s.id === ls.id)) {
-              combined.push({
-                id: ls.id,
-                formId: ls.form_id,
-                formTitle: '',
-                respondent: ls.respondent || 'Anonymous',
-                email: ls.email || 'respondent@example.com',
-                submittedAt: timeAgo(ls.created_at),
-                status: ls.status || 'pending',
-                priority: ls.priority || 'medium',
-                data: ls.data || {},
-              });
-            }
-          }
-        }
-
-        setSubmissions(combined);
-        setLoading(false);
-        return;
-      }
-    } catch (err) {
-      console.warn('Supabase fetch submissions warning:', err);
-    }
-
-    try {
-      const apiRows = await apiGetSubmissions(formId);
-      if (Array.isArray(apiRows) && apiRows.length > 0) {
-        const mapped: Submission[] = apiRows.map((r: any) => ({
-          id: r.id,
-          formId: r.form_id,
-          formTitle: '',
-          respondent: r.respondent || 'Anonymous',
-          email: r.email || 'respondent@example.com',
-          submittedAt: timeAgo(r.created_at),
-          status: r.status || 'pending',
-          priority: r.priority || 'medium',
-          data: r.data || {},
-        }));
-        setSubmissions(mapped);
-        setLoading(false);
-        return;
-      }
-    } catch {}
-
-    // Fallback to local submissions
-    const filteredLocal = formId ? localSubs.filter((s: any) => s.form_id === formId) : localSubs;
-    setSubmissions(
-      filteredLocal.map((ls: any) => ({
-        id: ls.id,
-        formId: ls.form_id,
-        formTitle: '',
-        respondent: ls.respondent || 'Anonymous',
-        email: ls.email || 'respondent@example.com',
-        submittedAt: timeAgo(ls.created_at),
-        status: ls.status || 'pending',
-        priority: ls.priority || 'medium',
-        data: ls.data || {},
-      })),
-    );
+    const res = await fetchUnifiedSubmissions(formId);
+    setSubmissions(res);
     setLoading(false);
   }, [formId]);
 
@@ -528,6 +532,63 @@ export function useSubmissions(formId?: string) {
   return { submissions, loading, updateStatus, createSubmission, refresh: fetchSubs };
 }
 
+export async function fetchUnifiedTasks(): Promise<Task[]> {
+  const localTasks = getTasksFromLocalStorage();
+
+  try {
+    const { data: rows } = await supabase.from('tasks').select('*').order('created_at', { ascending: false });
+    if (rows && rows.length > 0) {
+      const mapped: Task[] = rows.map((r: any) => ({
+        id: r.id,
+        title: r.title,
+        type: r.type || 'review',
+        form: r.form || 'Form',
+        form_id: r.form_id || '',
+        submission_id: r.submission_id || '',
+        assignee: r.assignee || 'You',
+        due: r.due || 'Today',
+        priority: r.priority || 'medium',
+        status: r.status || 'todo',
+        description: r.description || '',
+        created_at: r.created_at,
+      }));
+
+      const combined = [...mapped];
+      for (const lt of localTasks) {
+        if (!combined.some((t) => t.id === lt.id)) {
+          combined.push(lt);
+        }
+      }
+      return combined;
+    }
+  } catch (err) {
+    console.warn('Supabase fetch tasks warning:', err);
+  }
+
+  try {
+    const apiRows = await apiGetTasks();
+    if (Array.isArray(apiRows) && apiRows.length > 0) {
+      const mapped: Task[] = apiRows.map((r: any) => ({
+        id: r.id,
+        title: r.title,
+        type: r.type || 'review',
+        form: r.form || 'Form',
+        form_id: r.form_id || '',
+        submission_id: r.submission_id || '',
+        assignee: r.assignee || 'You',
+        due: r.due || 'Today',
+        priority: r.priority || 'medium',
+        status: r.status || 'todo',
+        description: r.description || '',
+        created_at: r.created_at,
+      }));
+      return mapped;
+    }
+  } catch {}
+
+  return localTasks;
+}
+
 /* ============ Tasks Hook ============ */
 export function useTasks() {
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -535,65 +596,8 @@ export function useTasks() {
 
   const fetchTasks = useCallback(async () => {
     setLoading(true);
-
-    const localTasks = getTasksFromLocalStorage();
-
-    try {
-      const { data: rows } = await supabase.from('tasks').select('*').order('created_at', { ascending: false });
-      if (rows && rows.length > 0) {
-        const mapped: Task[] = rows.map((r: any) => ({
-          id: r.id,
-          title: r.title,
-          type: r.type || 'review',
-          form: r.form || 'Form',
-          form_id: r.form_id || '',
-          submission_id: r.submission_id || '',
-          assignee: r.assignee || 'You',
-          due: r.due || 'Today',
-          priority: r.priority || 'medium',
-          status: r.status || 'todo',
-          description: r.description || '',
-          created_at: r.created_at,
-        }));
-
-        const combined = [...mapped];
-        for (const lt of localTasks) {
-          if (!combined.some((t) => t.id === lt.id)) {
-            combined.push(lt);
-          }
-        }
-        setTasks(combined);
-        setLoading(false);
-        return;
-      }
-    } catch (err) {
-      console.warn('Supabase fetch tasks warning:', err);
-    }
-
-    try {
-      const apiRows = await apiGetTasks();
-      if (Array.isArray(apiRows) && apiRows.length > 0) {
-        const mapped: Task[] = apiRows.map((r: any) => ({
-          id: r.id,
-          title: r.title,
-          type: r.type || 'review',
-          form: r.form || 'Form',
-          form_id: r.form_id || '',
-          submission_id: r.submission_id || '',
-          assignee: r.assignee || 'You',
-          due: r.due || 'Today',
-          priority: r.priority || 'medium',
-          status: r.status || 'todo',
-          description: r.description || '',
-          created_at: r.created_at,
-        }));
-        setTasks(mapped);
-        setLoading(false);
-        return;
-      }
-    } catch {}
-
-    setTasks(localTasks);
+    const res = await fetchUnifiedTasks();
+    setTasks(res);
     setLoading(false);
   }, []);
 
@@ -729,49 +733,33 @@ export function useStats() {
       if (current.forms.length === 0) setLoading(true);
       return current;
     });
+
     try {
-      const [formRows, taskRows, subRows] = await Promise.all([
-        apiGetForms(),
-        apiGetTasks(),
-        apiGetSubmissions()
+      const [forms, subs, tasks] = await Promise.all([
+        fetchUnifiedForms(),
+        fetchUnifiedSubmissions(),
+        fetchUnifiedTasks(),
       ]);
 
-      const formDocs: FormDoc[] = [];
-      for (const row of (formRows as FormRow[])) {
-        formDocs.push(rowToFormDoc(row, [], row.submissions ?? 0));
-      }
+      const formMap = new Map(forms.map((f) => [f.id, f.title]));
+      const enrichedSubs = subs.map((s) => ({
+        ...s,
+        formTitle: formMap.get(s.formId) || s.formTitle || 'Form',
+      }));
 
-      const activeForms = formDocs.filter((f) => f.status === 'published').length;
-      const pendingTasks = (taskRows as any[]).filter((t) => t.status !== 'done').length;
+      const activeForms = forms.filter((f) => f.status === 'published').length;
+      const pendingTasks = tasks.filter((t) => t.status !== 'done' && t.status !== 'completed').length;
 
       setStats({
-        totalSubmissions: (subRows as any[]).length,
+        totalSubmissions: enrichedSubs.length,
         activeForms,
         pendingTasks,
-        forms: formDocs,
-        recentSubs: (subRows as any[]).slice(0, 8).map((r: any) => ({
-          id: r.id,
-          formId: r.form_id,
-          formTitle: (formRows as any[]).find((f: any) => f.id === r.form_id)?.title || 'Form',
-          respondent: r.respondent || 'Anonymous',
-          email: r.email || 'respondent@example.com',
-          submittedAt: timeAgo(r.created_at),
-          status: r.status || 'pending',
-          priority: r.priority || 'medium',
-          data: r.data || {},
-        })),
-        tasks: (taskRows as any[]).map((r: any) => ({
-          id: r.id,
-          title: r.title,
-          type: r.type || 'review',
-          form: r.form || 'Form',
-          assignee: r.assignee || 'You',
-          due: r.due || 'Today',
-          priority: r.priority || 'medium',
-          status: r.status || 'todo',
-        })),
+        forms,
+        recentSubs: enrichedSubs.slice(0, 8),
+        tasks,
       });
-    } catch {
+    } catch (err) {
+      console.warn('Stats fetch warning:', err);
       setStats({
         totalSubmissions: 0,
         activeForms: 0,
@@ -788,7 +776,15 @@ export function useStats() {
     fetchStats();
     const handler = () => fetchStats();
     window.addEventListener('authChange', handler);
-    return () => window.removeEventListener('authChange', handler);
+    window.addEventListener('formChange', handler);
+    window.addEventListener('submissionChange', handler);
+    window.addEventListener('taskChange', handler);
+    return () => {
+      window.removeEventListener('authChange', handler);
+      window.removeEventListener('formChange', handler);
+      window.removeEventListener('submissionChange', handler);
+      window.removeEventListener('taskChange', handler);
+    };
   }, [fetchStats]);
 
   return { stats, loading };

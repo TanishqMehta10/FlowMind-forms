@@ -185,14 +185,17 @@ function Shell() {
 }
 
 import { PWAInstallPrompt } from '@/components/PWAInstallPrompt';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 
 export default function App() {
   return (
-    <ToastProvider>
-      <AuthProvider>
-        <Shell />
-        <PWAInstallPrompt />
-      </AuthProvider>
-    </ToastProvider>
+    <ErrorBoundary>
+      <ToastProvider>
+        <AuthProvider>
+          <Shell />
+          <PWAInstallPrompt />
+        </AuthProvider>
+      </ToastProvider>
+    </ErrorBoundary>
   );
 }

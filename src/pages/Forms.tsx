@@ -28,8 +28,9 @@ export function Forms({ onNavigate, onOpenForm, onNewForm }: { onNavigate: (r: R
   );
 
   const handleNew = async () => {
-    const todayDate = formatDateRealtime(new Date().toISOString());
-    const id = await createForm({ title: 'Untitled Form', emoji: '📝', color: 'royal' });
+    const nowIso = new Date().toISOString();
+    const todayDate = formatDateRealtime(nowIso);
+    const id = await createForm({ title: 'Untitled Form', emoji: '📝', color: 'royal', created_at: nowIso } as any);
     if (id) {
       onOpenForm({
         id,
@@ -39,6 +40,7 @@ export function Forms({ onNavigate, onOpenForm, onNewForm }: { onNavigate: (r: R
         fields: [],
         submissions: 0,
         conversion: 0,
+        created_at: nowIso,
         updatedAt: todayDate,
         category: 'General',
         emoji: '📝',

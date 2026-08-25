@@ -54,6 +54,7 @@ export interface FieldRow {
 }
 
 export function rowToFormDoc(row: FormRow, fields: FormField[], submissionCount: number): FormDoc {
+  const creationDate = (row as any).created_at || (row as any).createdAt || row.updated_at;
   return {
     id: row.id,
     title: row.title || 'Untitled Form',
@@ -65,7 +66,8 @@ export function rowToFormDoc(row: FormRow, fields: FormField[], submissionCount:
     fields: fields || [],
     submissions: submissionCount || 0,
     conversion: 0,
-    updatedAt: formatDateRealtime((row as any).created_at || row.updated_at),
+    created_at: creationDate,
+    updatedAt: formatDateRealtime(creationDate),
   };
 }
 
@@ -192,6 +194,7 @@ export function useForms() {
     const userId = getCurrentUserIdentifier();
 
     const newId = crypto.randomUUID();
+    const nowIso = new Date().toISOString();
     const payload = {
       id: newId,
       user_id: userId,
@@ -202,7 +205,8 @@ export function useForms() {
       color: partial?.color ?? 'royal',
       category: partial?.category ?? 'General',
       share_slug: `form-${Math.random().toString(36).slice(2, 8)}`,
-      updated_at: new Date().toISOString(),
+      created_at: nowIso,
+      updated_at: nowIso,
     };
 
     try {

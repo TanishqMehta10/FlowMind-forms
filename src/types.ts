@@ -42,6 +42,7 @@ export interface FormDoc {
   submissions: number;
   conversion: number;
   updatedAt: string;
+  created_at?: string;
   category: string;
   emoji: string;
   color: string;

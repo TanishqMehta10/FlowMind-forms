@@ -94,6 +94,7 @@ export function saveFormToLocalStorage(form: {
   category?: string;
   passwordProtected?: boolean;
   created_at?: string;
+  createdAt?: string;
   updatedAt?: string;
 }) {
   if (typeof window === 'undefined') return;
@@ -101,11 +102,12 @@ export function saveFormToLocalStorage(form: {
     const raw = localStorage.getItem('flowmind_forms_store');
     const store = raw ? JSON.parse(raw) : {};
     const existing = store[form.id] || {};
-    const createdTimestamp = form.created_at || existing.created_at || new Date().toISOString();
+    const createdTimestamp = existing.created_at || existing.createdAt || form.created_at || form.createdAt || new Date().toISOString();
     const updated = {
       ...existing,
       ...form,
       created_at: createdTimestamp,
+      createdAt: createdTimestamp,
       updatedAt: formatDateRealtime(createdTimestamp),
       fields: form.fields ?? existing.fields ?? [],
     };
@@ -125,7 +127,9 @@ export function saveFormToLocalStorage(form: {
     const list: any[] = rawList ? JSON.parse(rawList) : [];
     const idx = list.findIndex((f: any) => f.id === form.id || f.share_slug === form.id || (form.share_slug && f.share_slug === form.share_slug));
     if (idx >= 0) {
-      list[idx] = { ...list[idx], ...updated };
+      const existingInList = list[idx];
+      const listCreated = existingInList.created_at || existingInList.createdAt || createdTimestamp;
+      list[idx] = { ...existingInList, ...updated, created_at: listCreated, createdAt: listCreated, updatedAt: formatDateRealtime(listCreated) };
     } else {
       list.unshift(updated);
     }
@@ -142,20 +146,24 @@ export function getAllUserFormsFromLocalStorage(): FormDoc[] {
     if (rawList) {
       const list = JSON.parse(rawList);
       if (Array.isArray(list)) {
-        return list.map((item: any) => ({
-          id: item.id,
-          title: item.title || 'Untitled Form',
-          description: item.description || '',
-          status: item.status || 'draft',
-          fields: item.fields || [],
-          submissions: item.submissions || 0,
-          conversion: item.conversion || 0,
-          updatedAt: formatDateRealtime(item.created_at || item.updated_at || item.updatedAt),
-          category: item.category || 'General',
-          emoji: item.emoji || '📝',
-          color: item.color || 'royal',
-          passwordProtected: !!item.passwordProtected,
-        }));
+        return list.map((item: any) => {
+          const creationDate = item.created_at || item.createdAt || item.updated_at || item.updatedAt;
+          return {
+            id: item.id,
+            title: item.title || 'Untitled Form',
+            description: item.description || '',
+            status: item.status || 'draft',
+            fields: item.fields || [],
+            submissions: item.submissions || 0,
+            conversion: item.conversion || 0,
+            created_at: creationDate,
+            updatedAt: formatDateRealtime(creationDate),
+            category: item.category || 'General',
+            emoji: item.emoji || '📝',
+            color: item.color || 'royal',
+            passwordProtected: !!item.passwordProtected,
+          };
+        });
       }
     }
   } catch (err) {

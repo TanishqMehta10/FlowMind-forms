@@ -68,7 +68,7 @@ export function Dashboard({
 
       safeForms.forEach((f) => {
         if (f) {
-          const d = parseDateSafely(f.updatedAt || (f as any).created_at);
+          const d = parseDateSafely((f as any).created_at || (f as any).createdAt || f.updatedAt);
           if (d >= sevenDaysAgo) {
             const dayName = daysOfWeek[d.getDay()];
             dayCounts[dayName] = (dayCounts[dayName] || 0) + 1;
@@ -102,7 +102,7 @@ export function Dashboard({
 
       safeForms.forEach((f) => {
         if (f) {
-          const d = parseDateSafely(f.updatedAt || (f as any).created_at);
+          const d = parseDateSafely((f as any).created_at || (f as any).createdAt || f.updatedAt);
           if (d >= thirtyDaysAgo) {
             const diffDays = Math.floor((now.getTime() - d.getTime()) / (24 * 60 * 60 * 1000));
             const weekIdx = Math.min(3, Math.max(0, 3 - Math.floor(diffDays / 7)));
@@ -131,7 +131,7 @@ export function Dashboard({
 
       safeForms.forEach((f) => {
         if (f) {
-          const d = parseDateSafely(f.updatedAt || (f as any).created_at);
+          const d = parseDateSafely((f as any).created_at || (f as any).createdAt || f.updatedAt);
           monthCounts[d.getMonth()] += 1;
         }
       });

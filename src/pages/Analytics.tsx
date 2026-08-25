@@ -58,7 +58,7 @@ export function Analytics() {
 
     forms.forEach((f) => {
       if (f) {
-        const date = parseDateSafely(f.updatedAt || (f as any).created_at);
+        const date = parseDateSafely((f as any).created_at || (f as any).createdAt || f.updatedAt);
         monthlyCounts[date.getMonth()] += 1;
       }
     });
